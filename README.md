@@ -1,0 +1,112 @@
+# Análise de E-commerce Brasileiro com SQL + Python
+
+Projeto de portfólio de análise de dados ponta a ponta: carga de dados reais de
+e-commerce brasileiro para um banco **SQLite**, **10 consultas analíticas em SQL**
+e um **dashboard interativo em HTML** gerado com Python (Pandas + Plotly).
+
+## Objetivo
+
+Responder, com dados, perguntas clássicas de um negócio de e-commerce:
+
+- Como a receita evolui ao longo do tempo? Qual o ticket médio?
+- Quais categorias e estados mais geram receita?
+- Como os clientes pagam?
+- **Atraso de entrega afeta a satisfação do cliente?**
+- Os clientes voltam a comprar?
+
+## Dataset
+
+**Brazilian E-Commerce Public Dataset by Olist** (Kaggle) — dados reais de
+~100 mil pedidos feitos no marketplace da Olist entre 2016 e 2018, com clientes,
+itens, pagamentos, avaliações, produtos e vendedores.
+
+Fonte: https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce
+
+| Tabela no banco | Linhas |
+|---|---|
+| pedidos | 99.441 |
+| itens_pedido | 112.650 |
+| pagamentos | 103.886 |
+| clientes | 99.441 |
+| avaliacoes | 99.224 |
+| produtos | 32.951 |
+| vendedores | 3.095 |
+
+> A tabela de geolocalização do dataset original (1.000.163 linhas de CEP/coordenadas)
+> não entra no escopo desta análise.
+
+## Tecnologias
+
+- **SQL (SQLite)** — modelagem do banco, chaves primárias/estrangeiras, índices e consultas analíticas com `JOIN`, `GROUP BY`, `CASE`, subconsultas, `strftime` e `julianday`
+- **Python 3** — ETL e análise
+- **Pandas** — leitura/limpeza dos CSVs e carga no banco
+- **Plotly** — gráficos e dashboard HTML autocontido
+- **sqlite3** (biblioteca padrão do Python) — acesso ao banco, sem servidor
+
+## Estrutura do projeto
+
+```
+projeto-dados-sql-python/
+├── README.md
+├── requirements.txt
+├── dashboard.html          # dashboard gerado (abrir no navegador)
+├── data/                   # CSVs brutos e o banco olist.db (gerado)
+├── sql/
+│   ├── schema.sql          # criação das tabelas, chaves e índices
+│   └── consultas.sql       # 10 consultas analíticas comentadas
+├── src/
+│   ├── etl.py              # CSVs -> SQLite
+│   └── analise.py          # executa as consultas e gera o dashboard
+└── output/
+    └── resumo_resultados.md  # resultado de todas as consultas em tabelas
+```
+
+## Como rodar
+
+Pré-requisitos: Python 3.10+ e os CSVs do dataset na pasta `data/`
+(download no Kaggle, link acima — os arquivos `olist_*.csv` e
+`product_category_name_translation.csv`).
+
+```bash
+# 1. Instalar as dependências
+pip install -r requirements.txt
+
+# 2. Criar o banco e carregar os dados
+python src/etl.py
+
+# 3. Executar as consultas e gerar o dashboard
+python src/analise.py
+
+# 4. Abrir o dashboard
+#    arquivo dashboard.html, na raiz do projeto (duplo clique ou navegador)
+```
+
+## Principais resultados
+
+Números obtidos executando o pipeline sobre o dataset completo:
+
+- **Receita de R$ 13,22 milhões** em **96.478 pedidos entregues**, com
+  **ticket médio de R$ 137,04**.
+- **Atraso de entrega derruba a nota do cliente:** pedidos entregues no prazo têm
+  nota média **4,29**; os atrasados, **2,27** (89.944 x 6.409 avaliações).
+- **São Paulo concentra 38,3% da receita** (R$ 5,07 milhões, 40.501 pedidos) e tem
+  o **menor tempo médio de entrega: 8,8 dias** — contra **26,4 dias no Amazonas**.
+- **Cartão de crédito responde por 78,3% do valor pago** (R$ 12,54 milhões);
+  o boleto é a segunda forma, com R$ 2,87 milhões.
+- **Recorrência baixíssima:** só **3,12%** das pessoas (2.997 de 96.096) fizeram
+  mais de um pedido — oportunidade clara de retenção/fidelização.
+- Categorias líderes em receita: **beleza e saúde (R$ 1,23 milhão)**,
+  relógios e presentes (R$ 1,17 milhão) e cama, mesa e banho (R$ 1,02 milhão).
+- Pico histórico em **novembro de 2017 (Black Friday)**: 7.289 pedidos entregues
+  e R$ 987,8 mil de receita no mês.
+
+## Próximos passos
+
+- Cruzar receita com custo de frete para analisar margem por categoria/estado
+- Criar uma visão de coorte de clientes para estudar a recorrência ao longo do tempo
+- Automatizar a atualização do dashboard com agendamento
+- Migrar o banco para PostgreSQL mantendo as mesmas consultas
+
+---
+
+*Projeto desenvolvido para fins de estudo e portfólio, com dados públicos e anonimizados.*

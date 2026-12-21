@@ -1,0 +1,14 @@
+# Banco gerado pelo ETL (recriado a partir dos CSVs)
+data/*.db
+
+# CSVs brutos baixados do Kaggle (baixar novamente conforme o README)
+data/*.csv
+
+# Ambiente virtual e caches do Python
+venv/
+__pycache__/
+*.pyc
+
+# Sistema operacional / editores
+.DS_Store
+.vscode/

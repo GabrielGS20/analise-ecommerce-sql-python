@@ -131,3 +131,22 @@ SELECT
 FROM pedidos
 GROUP BY status
 ORDER BY pedidos DESC;
+
+-- Q11: Peso do frete por categoria - frete total, % sobre a receita e frete medio por item
+-- (apenas categorias com volume minimo de 100 pedidos, para o ranking nao
+-- ser distorcido por categorias com pouquissimas vendas)
+SELECT
+    COALESCE(pr.categoria, 'sem_categoria') AS categoria,
+    COUNT(DISTINCT i.order_id)              AS pedidos,
+    ROUND(SUM(i.preco), 2)                  AS receita,
+    ROUND(SUM(i.frete), 2)                  AS frete_total,
+    ROUND(100.0 * SUM(i.frete) / SUM(i.preco), 2) AS pct_frete_sobre_receita,
+    ROUND(AVG(i.frete), 2)                  AS frete_medio_item
+FROM itens_pedido i
+JOIN pedidos p   ON p.order_id = i.order_id
+LEFT JOIN produtos pr ON pr.product_id = i.product_id
+WHERE p.status = 'delivered'
+GROUP BY categoria
+HAVING pedidos >= 100
+ORDER BY pct_frete_sobre_receita DESC
+LIMIT 10;

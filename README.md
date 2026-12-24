@@ -1,7 +1,7 @@
 # Análise de E-commerce Brasileiro com SQL + Python
 
 Projeto de portfólio de análise de dados ponta a ponta: carga de dados reais de
-e-commerce brasileiro para um banco **SQLite**, **10 consultas analíticas em SQL**
+e-commerce brasileiro para um banco **SQLite**, **11 consultas analíticas em SQL**
 e um **dashboard interativo em HTML** gerado com Python (Pandas + Plotly).
 
 ## Objetivo
@@ -53,7 +53,7 @@ projeto-dados-sql-python/
 ├── data/                   # CSVs brutos e o banco olist.db (gerado)
 ├── sql/
 │   ├── schema.sql          # criação das tabelas, chaves e índices
-│   └── consultas.sql       # 10 consultas analíticas comentadas
+│   └── consultas.sql       # 11 consultas analíticas comentadas
 ├── src/
 │   ├── etl.py              # CSVs -> SQLite
 │   └── analise.py          # executa as consultas e gera o dashboard
@@ -99,10 +99,13 @@ Números obtidos executando o pipeline sobre o dataset completo:
   relógios e presentes (R$ 1,17 milhão) e cama, mesa e banho (R$ 1,02 milhão).
 - Pico histórico em **novembro de 2017 (Black Friday)**: 7.289 pedidos entregues
   e R$ 987,8 mil de receita no mês.
+- **O frete pesa mais nas categorias volumosas:** em eletrônicos ele equivale a
+  **29,5% da receita** e nas categorias de móveis fica entre **23,7% e 26,3%**
+  (consulta Q11, categorias com pelo menos 100 pedidos).
 
 ## Próximos passos
 
-- Cruzar receita com custo de frete para analisar margem por categoria/estado
+- Aprofundar o cruzamento receita x frete (Q11 já cobre por categoria) com a análise por estado
 - Criar uma visão de coorte de clientes para estudar a recorrência ao longo do tempo
 - Automatizar a atualização do dashboard com agendamento
 - Migrar o banco para PostgreSQL mantendo as mesmas consultas

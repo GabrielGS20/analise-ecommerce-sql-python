@@ -44,7 +44,7 @@ pedido que chega no prazo — ou seja, logística é o maior fator de satisfaç�
 - O banco gerado é o arquivo `data/olist.db` (SQLite: banco inteiro num
   arquivo só, sem servidor — ideal para projeto local).
 
-## 5. `sql/consultas.sql` — as 10 perguntas e respostas
+## 5. `sql/consultas.sql` — as 11 perguntas e respostas
 
 | # | Pergunta | Conceitos SQL |
 |---|---|---|
@@ -58,6 +58,7 @@ pedido que chega no prazo — ou seja, logística é o maior fator de satisfaç�
 | Q8 | Clientes recorrentes | **subconsulta** e agrupar por `customer_unique_id` (a pessoa, não o cadastro do pedido) |
 | Q9 | Top 10 vendedores | `JOIN` com vendedores, ordenação por receita |
 | Q10 | Pedidos por status | percentual com subconsulta escalar no `SELECT` |
+| Q11 | Peso do frete por categoria | `SUM(frete)/SUM(preco)` como percentual, `HAVING` p/ exigir volume mínimo (100 pedidos) e não distorcer o ranking |
 
 Pergunta clássica de entrevista: **"por que `customer_unique_id` e não
 `customer_id`?"** — porque cada pedido gera um `customer_id` novo; quem

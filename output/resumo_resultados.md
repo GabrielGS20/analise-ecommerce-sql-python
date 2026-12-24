@@ -165,3 +165,18 @@
 | processing | 301 | 0.3 |
 | created | 5 | 0.01 |
 | approved | 2 | 0.0 |
+
+## Q11 — Peso do frete por categoria - frete total, % sobre a receita e frete medio por item
+
+| categoria | pedidos | receita | frete_total | pct_frete_sobre_receita | frete_medio_item |
+| --- | --- | --- | --- | --- | --- |
+| artigos_de_natal | 125 | 8737.84 | 3190.91 | 36.52 | 21.27 |
+| sinalizacao_e_seguranca | 138 | 21315.05 | 6477.54 | 30.39 | 32.88 |
+| eletronicos | 2517 | 155043.93 | 45679.16 | 29.46 | 16.74 |
+| alimentos_bebidas | 221 | 14942.88 | 4394.89 | 29.41 | 16.34 |
+| moveis_sala | 414 | 67350.7 | 17694.37 | 26.27 | 35.75 |
+| moveis_cozinha_area_de_servico_jantar_e_jardim | 241 | 45531.98 | 11540.99 | 25.35 | 42.12 |
+| bebidas | 287 | 21529.84 | 5441.27 | 25.27 | 15.07 |
+| moveis_escritorio | 1254 | 268154.31 | 67057.05 | 25.01 | 40.2 |
+| alimentos | 441 | 28731.15 | 7063.53 | 24.58 | 14.16 |
+| moveis_decoracao | 6307 | 711927.69 | 168402.23 | 23.65 | 20.64 |

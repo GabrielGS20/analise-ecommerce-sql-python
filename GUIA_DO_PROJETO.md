@@ -232,3 +232,106 @@ entrevistador técnico vai sondar:
   clima. Quem prometer 95% nesse problema vazou dado. O
   artefato é o Pipeline completo salvo em
   `models/modelo_atraso.joblib` — é ele que a Fase 5 carrega.
+
+## 12. Fase 4: o que você precisa saber defender
+
+A Fase 4 tem duas frentes independentes — previsão de demanda
+semanal (`notebooks/03_previsao_demanda.ipynb`) e segmentação
+de vendedores (`notebooks/04_segmentacao_vendedores.ipynb`).
+Os pontos que um entrevistador técnico vai sondar:
+
+**Previsão de demanda**
+
+- **Por que semanal, e não mensal?** A mensal teria ~25 pontos
+  em quase 2 anos — pouco para separar tendência de ruído e
+  para reservar teste. A semanal tem 85 pontos úteis. Mesmo
+  assim é série curta, e quase toda decisão da frente decorre
+  disso.
+- **Por que o recorte começa em jan/2017 e termina em
+  13/ago/2018?** Porque as pontas são artefato de coleta, não
+  demanda: 2016 soma 329 pedidos no ano inteiro (semanas de
+  1–2 pedidos), e o fluxo de compras colapsa a partir de
+  23/ago/2018 — set–out/2018 têm só 20 pedidos residuais, 19
+  cancelados e nenhum entregue. A semana de 20/ago já está
+  contaminada pela queda de qui–sex. Recorte: 85 semanas,
+  97.891 pedidos (98,4% da base). Se te perguntarem "por que
+  não usou a série toda?", é esta a resposta.
+- **Por que backtest temporal, e o que é origem única?** Pelo
+  mesmo motivo da Fase 3: uso real é treinar no passado e
+  prever o futuro. Treino = 73 semanas, teste = as 12 últimas,
+  previstas de uma vez a partir do fim do treino (origem
+  única). Embaralhar semanas vazaria futuro no treino.
+  Limitação assumida: origem única é uma foto; origens
+  rolantes dariam robustez extra.
+- **Por que a média móvel venceu o Holt-Winters?** Neste
+  backtest, não em geral: o treino termina em crescimento e os
+  métodos de tendência extrapolam a inclinação; o teste começa
+  com um mergulho (1.001 pedidos/semana) antes de disparar
+  para ~2.000. A média móvel de 4 semanas, que só olha o nível
+  recente, se adapta mais rápido: MAE 286, MAPE 20,1%, contra
+  370/22,2% do Holt-Winters com tendência e 574/34,5% da
+  ingênua. Métrica em pedidos/semana: MAE/RMSE na unidade do
+  problema, MAPE para a leitura percentual.
+- **Cadê a sazonalidade anual?** Tentada e descartada com o
+  motivo registrado: o statsmodels exige ≥ 2 ciclos completos
+  para inicializar a sazonalidade de 52 semanas (104 semanas
+  de treino; temos 73). Com ~1,6 ano, "aprender" a Black Friday
+  a partir de um único novembro seria vender ruído como
+  padrão. A maior semana da série é a de 20/nov/2017 (3.008
+  pedidos) — tratada como evento conhecido.
+- **A previsão final é de verdade?** É demonstração de método:
+  ~1.922 pedidos/semana para as 8 semanas após 13/ago/2018,
+  justamente o período em que o registro real definha. O que
+  está sendo mostrado é o pipeline (recorte criterioso →
+  backtest → previsão), não uma afirmação sobre vendas atuais
+  da Olist.
+
+**Segmentação de vendedores**
+
+- **Por que vendedores, e não clientes (RFM)?** Porque a
+  recorrência de clientes é de 3,12% (2.997 de 96.096
+  compraram mais de uma vez): sem frequência, RFM é partição
+  de compradores únicos, sem significado de retenção. Quem
+  tem comportamento repetido e acionável pelo marketplace é
+  o vendedor.
+- **Por que o corte de ≥ 30 pedidos entregues?** Taxa de
+  atraso com 4 pedidos é 0%, 25% ou 50% — ruído. O corte deixa
+  627 vendedores (21,1% dos que têm algum pedido entregue),
+  cobrindo 84,6% dos pedidos e 77,1% da receita entregue: os
+  clusters descrevem o núcleo do marketplace, e a cauda
+  ocasional fica fora de propósito, documentado.
+- **Como o k foi escolhido?** Testando k de 3 a 6 com
+  silhueta e inércia: k = 5 tem a maior silhueta (0,200) e a
+  inércia ainda cai bem até ele. E a honestidade que vem
+  junto: **0,200 é silhueta baixa** — comportamento é um
+  contínuo, então os clusters são segmentos úteis para
+  priorizar ação, não "tipos puros". Se uma segmentação
+  comportamental te mostrar 0,6, desconfie de vazamento.
+- **Por que log1p e StandardScaler antes do K-Means?** Porque
+  o K-Means mede distância euclidiana: sem padronizar, a
+  receita (até R$ 227 mil) esmagaria a taxa de atraso (0 a
+  0,34); e sem o log, meia dúzia de vendedores gigantes
+  dominaria as distâncias, porque volume e receita são
+  extremamente assimétricos (mediana de 7 pedidos entregues,
+  máximo de 1.819).
+- **O que cada cluster significa (a leitura de negócio):**
+  *Locais de ticket baixo e frete pesado* (203): vendem perto
+  e barato, atrasam pouco (6,2%) — o problema é o frete comer
+  31,2% do preço. *Alto atraso e pior nota* (69): o grupo a
+  agir — 17,7% de atraso (2,3x a média) e nota 3,65, com
+  volume comum, ou seja, é operação e não tamanho.
+  *Interestaduais eficientes* (208): vendem a 753 km em média
+  e têm o **menor** atraso (5,5%) — a prova de que distância
+  sozinha não condena (a Fase 2 já mostrava correlação fraca).
+  *Grandes vendedores* (124): média de 364 pedidos; atraso de
+  8,2% que, em volume absoluto, gera a maior parte dos
+  atrasos. *Premium de ticket alto* (23): ticket de R$ 707 e
+  a maior receita média (R$ 55 mil) — conta-chave.
+- **Tratamentos sondáveis:** nota é a avaliação mais recente
+  por pedido (Fase 2) restrita a pedidos de vendedor único —
+  atribuir a nota de um pedido multi-vendedor a todos eles
+  misturaria responsabilidade (custo: só 1,3% dos pedidos
+  têm mais de um vendedor). Um vendedor sem distância média
+  (CEPs sem geo da Fase 1) teve a feature imputada pela
+  mediana dos elegíveis, registrado. E a nota entra como
+  **retrato** do cluster, não como causa de nada.

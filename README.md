@@ -51,7 +51,7 @@ projeto-dados-sql-python/
 ├── requirements.txt
 ├── dashboard.html          # dashboard gerado (abrir no navegador)
 ├── data/                   # CSVs brutos e o banco olist.db (gerado)
-│   └── processed/          # features_pedido.csv (gerado, Fase 1)
+│   └── processed/          # features_pedido.csv (Fase 1) e vendedores_segmentados.csv (Fase 4, versionado)
 ├── sql/
 │   ├── schema.sql          # criação das tabelas, chaves e índices
 │   ├── consultas.sql       # 11 consultas analíticas comentadas
@@ -64,10 +64,14 @@ projeto-dados-sql-python/
 │   ├── features.py         # Fase 1: gera a tabela features_pedido
 │   └── treinar_modelo.py   # Fase 3: treina/avalia o modelo de atraso
 ├── models/                 # Fase 3: modelo_atraso.joblib + metricas_modelo.json
-├── notebooks/              # Fases 2-3: EDA e modelo (ver README da pasta)
+├── notebooks/              # Fases 2-4: EDA, modelo, previsão e segmentação (ver README da pasta)
 ├── app/                    # próximas fases: dashboard Streamlit (ver README da pasta)
 └── output/
-    └── resumo_resultados.md  # resultado de todas as consultas em tabelas
+    ├── resumo_resultados.md      # resultado de todas as consultas em tabelas
+    ├── eda_achados.md            # Fase 2: achados da EDA
+    ├── modelo_resultados.md      # Fase 3: métricas do modelo de atraso
+    ├── previsao_resultados.md    # Fase 4: backtest e previsão de demanda
+    └── segmentacao_resultados.md # Fase 4: clusters de vendedores
 ```
 
 ## Como rodar
@@ -254,6 +258,65 @@ bloquear compras. As variáveis que mais importam
 `peso_total_g`. O artefato final é o Pipeline completo em
 `models/modelo_atraso.joblib` (é ele que o dashboard da
 Fase 5 vai carregar).
+
+## Fase 4 — Previsão de demanda e segmentação de vendedores
+
+Segunda frente analítica, em dois notebooks executados do zero:
+`notebooks/03_previsao_demanda.ipynb` e
+`notebooks/04_segmentacao_vendedores.ipynb`. Relatórios em
+texto: `output/previsao_resultados.md` e
+`output/segmentacao_resultados.md`.
+
+**Previsão de demanda semanal.** Série de pedidos por semana
+de compra — semanal, e não mensal (~25 pontos), porque a
+mensal não sustentaria backtest. Recorte com critério explícito
+(seg 02/jan/2017 a seg 13/ago/2018, **85 semanas, 97.891
+pedidos**): 2016 é esparso (329 pedidos no ano) e o registro de
+compras **colapsa a partir de 23/ago/2018** (set–out/2018 têm
+só 20 pedidos residuais, nenhum entregue) — as pontas são
+artefato de coleta, não demanda. Backtest temporal de origem
+única (treino: 73 semanas; teste: as 12 últimas):
+
+| Método | MAE | RMSE | MAPE |
+|---|---|---|---|
+| **Média móvel 4s (recursiva)** | **286,32** | **345,31** | **20,14%** |
+| Holt-Winters (tendência) | 369,80 | 440,07 | 22,15% |
+| Holt-Winters (tendência amortecida) | 429,18 | 514,80 | 25,38% |
+| Ingênua (último valor) | 573,92 | 659,38 | 34,49% |
+
+A média móvel simples **venceu os modelos de tendência neste
+backtest** (o teste começa com um mergulho que a extrapolação
+de tendência não acompanha) — registrado com o motivo, sem
+virar lei. A **sazonalidade anual (52s) foi tentada e
+descartada**: o statsmodels exige ≥ 2 ciclos completos (104
+semanas de treino; temos 73). Previsão final do vencedor para
+as 8 semanas seguintes: média de **1.922 pedidos/semana**
+(soma de 15.375) — **demonstração de método** sobre dados de
+2018, não previsão de negócio atual.
+
+**Segmentação de vendedores (K-Means).** De clientes, não:
+a recorrência é de **3,12%** (2.997 de 96.096 compraram 2+
+vezes), o que inviabiliza RFM/churn. Base por vendedor sobre
+pedidos entregues, com **corte de ≥ 30 pedidos → 627
+vendedores elegíveis** (84,6% dos pedidos e 77,1% da receita
+entregue). K-Means com log1p + StandardScaler, seed 42;
+**k = 5 pela maior silhueta** do intervalo 3–6 (**0,200 —
+baixa**: comportamento é um contínuo, e os clusters são
+segmentos de trabalho, não tipos puros):
+
+| Cluster | n | Atraso | Nota | Ticket |
+|---|---|---|---|---|
+| Locais de ticket baixo e frete pesado | 203 | 6,2% | 4,25 | R$ 80,55 |
+| Alto atraso e pior nota | 69 | **17,7%** | **3,65** | R$ 117,71 |
+| Interestaduais eficientes | 208 | **5,5%** | 4,22 | R$ 149,09 |
+| Grandes vendedores | 124 | 8,2% | 4,14 | R$ 136,32 |
+| Premium de ticket alto | 23 | 7,1% | 4,27 | **R$ 707,35** |
+
+Artefato: `data/processed/vendedores_segmentados.csv` (627
+linhas, versionado). Os dois achados que se conversam: existe
+um grupo pequeno e claramente problemático (69 vendedores com
+17,7% de atraso) — e vender longe **não** implica atrasar: os
+interestaduais (753 km em média) têm o menor atraso de todos.
 
 ## Próximos passos
 

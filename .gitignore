@@ -5,7 +5,9 @@ data/*.db
 data/*.csv
 
 # Arquivos gerados pela Fase 1 (features_pedido.csv - regerado por src/features.py)
-data/processed/
+data/processed/*
+# Excecao: a segmentacao da Fase 4 e um artefato pequeno e versionado
+!data/processed/vendedores_segmentados.csv
 
 # Ambiente virtual e caches do Python
 venv/

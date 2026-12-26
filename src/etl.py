@@ -9,13 +9,12 @@ Uso:  python src/etl.py
 """
 
 import sqlite3
-from pathlib import Path
 
 import pandas as pd
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-DB_PATH = DATA_DIR / "olist.db"
+# Caminhos e conexao centralizados em src/db.py (camada de dados)
+from db import BASE_DIR, DATA_DIR, DB_PATH
+
 SCHEMA_PATH = BASE_DIR / "sql" / "schema.sql"
 
 
@@ -25,6 +24,17 @@ def carregar_csv(nome: str) -> pd.DataFrame:
     if not caminho.exists():
         raise FileNotFoundError(f"CSV nao encontrado: {caminho}")
     return pd.read_csv(caminho)
+
+
+def _normalizar_cep(serie: pd.Series) -> pd.Series:
+    """Prefixo de CEP sempre como texto de 5 digitos, com zero a esquerda.
+
+    Sem isso, o pandas le a coluna como numero e o prefixo '09790'
+    vira 9790 - e a juncao com a tabela geo_prefixo (Fase 1) falha
+    para todos os CEPs iniciados em 0 (ex.: interior de SP).
+    """
+    return serie.apply(
+        lambda v: str(int(v)).zfill(5) if pd.notna(v) else v)
 
 
 def preparar_tabelas() -> dict[str, pd.DataFrame]:
@@ -38,6 +48,7 @@ def preparar_tabelas() -> dict[str, pd.DataFrame]:
         "customer_city": "cidade",
         "customer_state": "estado",
     })
+    clientes["cep_prefixo"] = _normalizar_cep(clientes["cep_prefixo"])
 
     # --- Vendedores -----------------------------------------------
     vendedores = carregar_csv("olist_sellers_dataset.csv").rename(columns={
@@ -45,6 +56,7 @@ def preparar_tabelas() -> dict[str, pd.DataFrame]:
         "seller_city": "cidade",
         "seller_state": "estado",
     })
+    vendedores["cep_prefixo"] = _normalizar_cep(vendedores["cep_prefixo"])
 
     # --- Produtos (com traducao da categoria) ----------------------
     produtos_bruto = carregar_csv("olist_products_dataset.csv")
@@ -123,6 +135,18 @@ def main() -> None:
         print(f"Tabela {nome:<14} {len(df):>8,} linhas carregadas")
 
     conexao.commit()
+
+    # Fase 1: geolocalizacao agregada por prefixo de CEP (src/geo.py).
+    # Se o CSV bruto nao estiver na pasta, avisa e segue - as tabelas
+    # principais ja foram carregadas e o pipeline nao quebra.
+    import geo
+    if geo.GEO_CSV.exists():
+        geo_df = geo.carregar_geo(conexao)
+        print(f"Tabela {'geo_prefixo':<14} {len(geo_df):>8,} linhas carregadas")
+    else:
+        print("Aviso: CSV de geolocalizacao nao encontrado; "
+              "tabela geo_prefixo nao criada.")
+
     conexao.close()
     print(f"\nBanco criado em: {DB_PATH}")
 

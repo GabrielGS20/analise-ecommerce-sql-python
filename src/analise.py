@@ -19,7 +19,8 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = BASE_DIR / "data" / "olist.db"
+# Caminho do banco centralizado em src/db.py (camada de dados)
+from db import DB_PATH, conectar
 CONSULTAS_PATH = BASE_DIR / "sql" / "consultas.sql"
 OUTPUT_DIR = BASE_DIR / "output"
 DASHBOARD_PATH = BASE_DIR / "dashboard.html"
@@ -258,7 +259,7 @@ def main() -> None:
     consultas = ler_consultas()
     print(f"{len(consultas)} consultas encontradas em consultas.sql")
 
-    conexao = sqlite3.connect(DB_PATH)
+    conexao = conectar()
     resultados: dict[str, pd.DataFrame] = {}
     for qid, (titulo, sql) in consultas.items():
         df = executar(conexao, sql)

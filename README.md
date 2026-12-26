@@ -51,12 +51,19 @@ projeto-dados-sql-python/
 ├── requirements.txt
 ├── dashboard.html          # dashboard gerado (abrir no navegador)
 ├── data/                   # CSVs brutos e o banco olist.db (gerado)
+│   └── processed/          # features_pedido.csv (gerado, Fase 1)
 ├── sql/
 │   ├── schema.sql          # criação das tabelas, chaves e índices
-│   └── consultas.sql       # 11 consultas analíticas comentadas
+│   ├── consultas.sql       # 11 consultas analíticas comentadas
+│   └── consultas_avancadas.sql  # Fase 1: CTEs e window functions (QA1-QA3)
 ├── src/
-│   ├── etl.py              # CSVs -> SQLite
-│   └── analise.py          # executa as consultas e gera o dashboard
+│   ├── db.py               # Fase 1: camada de acesso a dados (conexão)
+│   ├── etl.py              # CSVs -> SQLite (+ geo_prefixo, via geo.py)
+│   ├── analise.py          # executa as consultas e gera o dashboard
+│   ├── geo.py              # Fase 1: geolocalização por prefixo de CEP
+│   └── features.py         # Fase 1: gera a tabela features_pedido
+├── notebooks/              # próximas fases: EDA e modelo (ver README da pasta)
+├── app/                    # próximas fases: dashboard Streamlit (ver README da pasta)
 └── output/
     └── resumo_resultados.md  # resultado de todas as consultas em tabelas
 ```
@@ -102,6 +109,84 @@ Números obtidos executando o pipeline sobre o dataset completo:
 - **O frete pesa mais nas categorias volumosas:** em eletrônicos ele equivale a
   **29,5% da receita** e nas categorias de móveis fica entre **23,7% e 26,3%**
   (consulta Q11, categorias com pelo menos 100 pedidos).
+
+## Fase 1 — evolução para ciência de dados
+
+Primeira fase da evolução do projeto de "análise descritiva" para
+um projeto completo de ciência de dados (plano em fases: fundação →
+EDA → modelo de previsão de atraso → dashboard interativo). Nada do
+que já existia foi quebrado: o pipeline `etl.py` → `analise.py`
+continua gerando o mesmo dashboard, com os mesmos KPIs.
+
+**Arquitetura nova**
+- `src/db.py` — camada de acesso a dados: centraliza caminho e
+  conexão do SQLite. Se um dia o banco migrar para DuckDB ou
+  PostgreSQL, a troca fica localizada ali.
+- Pastas `notebooks/` (EDA e modelo, Fases 2-3) e `app/`
+  (dashboard Streamlit, Fase 5) criadas, cada uma com seu README.
+
+**Geolocalização (`src/geo.py` + tabela `geo_prefixo`)**
+- O CSV de geolocalização (1.000.164 linhas) foi agregado por
+  prefixo de CEP usando a **mediana** de latitude/longitude —
+  a mediana é robusta aos pontos errados/duplicados do arquivo
+  original (média de 52,6 coordenadas por prefixo, máximo 1.146).
+  Resultado: 19.015 prefixos.
+- Distância vendedor → cliente pela fórmula de **haversine**,
+  só com a biblioteca padrão (`math`).
+- Cobertura: 98,95% dos prefixos de clientes têm correspondência;
+  **476 pedidos (0,49%) ficam sem distância** — CEP fora da base
+  de geolocalização. Limitação conhecida: 8 prefixos (0,04%) têm
+  coordenadas fora do Brasil no arquivo original, gerando 4
+  pedidos com distância irreal (>4.500 km), a tratar na Fase 3.
+- Correção no ETL: o prefixo de CEP agora é gravado como texto de
+  5 dígitos com zero à esquerda (`09790`). Antes ele era lido como
+  número e perdia o zero, o que quebrava a junção com a geo para
+  todos os CEPs iniciados em 0.
+
+**Consultas avançadas (`sql/consultas_avancadas.sql`)**
+- **QA1** — ranking de vendedores por taxa de atraso (`RANK()`),
+  com mínimo de 50 pedidos entregues para não distorcer.
+- **QA2** — receita mensal com média móvel de 3 meses e variação
+  mensal (`AVG`/`LAG` com janela `OVER`).
+- **QA3** — prazo de entrega por estado do cliente com média,
+  p50 e p90 (percentil via `ROW_NUMBER`/`COUNT OVER`, porque o
+  SQLite não tem função de percentil pronta).
+
+**Tabela `features_pedido` (`src/features.py`) — a peça central**
+- 1 linha por pedido **entregue** (com data de entrega real):
+  **96.476 linhas × 22 colunas**, alvo `atrasado` com **7.827
+  positivos (8,1%)**. Exportada também para
+  `data/processed/features_pedido.csv`.
+  - *Nota:* o dashboard conta 96.478 pedidos por `status =
+    'delivered'`; a diferença de 2 é explicada por 8 pedidos
+    'delivered' sem data de entrega (alvo indefinido) e 6 pedidos
+    'canceled' com data de entrega: 96.478 − 8 + 6 = 96.476.
+- **Regra anti-vazamento (leakage):** só entram features
+  conhecidas **antes** da entrega — valor, frete, frete/preço,
+  itens, vendedores, peso, volume, preço médio, prazo prometido,
+  tempo até a aprovação, distância, mesmo estado, estado do
+  cliente, categoria principal, mês/dia da semana da compra,
+  pagamento principal e parcelas. A data de entrega real é usada
+  **apenas** para construir o alvo. Nota/avaliação e duração real
+  da entrega são **proibidas** como features.
+- **Agregações (pedido → 1 linha):** distância média e máxima
+  entre os vendedores **distintos** do pedido; vendedor principal
+  = maior soma de preço de itens; categoria principal = maior
+  soma de preço; pagamento principal = registro de pagamento de
+  maior valor.
+- **Nulos tratados:** tempo de aprovação imputado pela mediana
+  (14 pedidos sem data de aprovação); peso/dimensões faltantes
+  (2 produtos) imputados pela mediana dos produtos; 1 pedido sem
+  pagamento vira `sem_pagamento`/0 parcelas. Só a distância fica
+  nula (476 pedidos), porque nulo ali é informação — CEP sem
+  geolocalização — e a decisão de imputação é da Fase 3.
+
+**Como gerar (depois do ETL):**
+
+```bash
+python src/geo.py        # (re)cria a tabela geo_prefixo
+python src/features.py   # (re)cria features_pedido + CSV
+```
 
 ## Próximos passos
 

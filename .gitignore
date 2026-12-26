@@ -4,6 +4,9 @@ data/*.db
 # CSVs brutos baixados do Kaggle (baixar novamente conforme o README)
 data/*.csv
 
+# Arquivos gerados pela Fase 1 (features_pedido.csv - regerado por src/features.py)
+data/processed/
+
 # Ambiente virtual e caches do Python
 venv/
 __pycache__/

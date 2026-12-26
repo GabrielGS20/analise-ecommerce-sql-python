@@ -93,3 +93,39 @@ o resultado. Definir a métrica antes de calcular é decisão de negócio.
 - Cruzar preço com frete para falar de **margem**, não só receita.
 - Análise de **coorte** para entender a recompra ao longo dos meses.
 - Migrar para **PostgreSQL** e agendar a atualização automática do dashboard.
+
+## 9. Fase 1: o que você precisa saber defender
+
+A Fase 1 preparou a base do modelo de previsão de atraso
+(`features_pedido`: 96.476 pedidos entregues, 7.827 atrasados).
+Quatro decisões são as que um entrevistador técnico vai sondar:
+
+- **O que é vazamento de dados (leakage) — e como foi evitado:**
+  leakage é quando o modelo usa, como variável, algo que só existe
+  *depois* do resultado que ele tenta prever. Aqui, a nota do
+  cliente e a duração real da entrega preveriam o atraso
+  perfeitamente — porque são consequência dele. Por isso a tabela
+  de features só tem o que era conhecido **antes** da entrega
+  (preço, frete, peso, distância, prazo **prometido**...). A data
+  de entrega real só serve para montar o alvo `atrasado`. Se
+  perguntarem "por que não usou a nota?", essa é a resposta.
+- **Por que a geolocalização usa mediana e não média:** o arquivo
+  original tem dezenas de coordenadas por CEP (até 1.146), com
+  pontos errados. A média é arrastada por esses outliers; a
+  mediana não. Bônus: 8 prefixos têm coordenadas fora do Brasil no
+  arquivo original — defeito conhecido da base, documentado, que
+  afeta só 4 pedidos.
+- **Regra de agregação de pedidos com vários vendedores:** um
+  pedido pode ter itens de vendedores diferentes (1.278 casos).
+  A distância da tabela é a **média** (e o máximo) das distâncias
+  de cada vendedor distinto até o cliente, e o "vendedor
+  principal" — usado no `mesmo_estado` — é o de maior valor em
+  itens. Toda feature precisou de uma regra assim, porque o modelo
+  enxerga 1 linha por pedido, não por item.
+- **Por que só pedidos entregues:** sem data de entrega real não
+  existe alvo (não dá para saber se atrasou). Incluir pedido
+  cancelado/em trânsito obrigaria a inventar o rótulo. E o número
+  fecha a conta: são 96.478 por status `delivered`, mas 8 não têm
+  data de entrega e 6 cancelados têm — 96.478 − 8 + 6 = **96.476**.
+  Saber explicar essa diferença de 2 mostra que você conferiu os
+  dados em vez de aceitar o primeiro número.

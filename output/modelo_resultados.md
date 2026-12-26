@@ -1,6 +1,6 @@
 # Fase 3 — Resultados do modelo de previsão de atraso
 
-Gerado por `src/treinar_modelo.py` (seed 42). Divisão temporal: treino ≤ 2017 (43.698 pedidos. 2.882 atrasos = 6.60%); teste 2018 (52.778 pedidos. 4.945 atrasos = 9.37%).
+Gerado por `src/treinar_modelo.py` (seed 42). Divisão temporal: treino ≤ 2017 (43.698 pedidos, 2.882 atrasos = 6.60%); teste 2018 (52.778 pedidos, 4.945 atrasos = 9.37%).
 
 | Modelo | Acurácia | ROC-AUC | PR-AUC | Precisão@0,5 | Recall@0,5 | F1 | Captura top 10% | Captura top 20% |
 |---|---|---|---|---|---|---|---|---|

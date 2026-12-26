@@ -322,18 +322,23 @@ def importancia_permutacao(pipe, teste, n_amostra=5000):
     ]
 
 
+def _fmt(n):
+    """Formata inteiro com ponto como separador de milhar (pt-BR)."""
+    return f"{n:,}".replace(",", ".")
+
+
 def gerar_relatorio(resultados, melhor_nome, matriz, importancia, treino, teste):
     """Escreve output/modelo_resultados.md com a tabela de métricas."""
     linhas = [
         "# Fase 3 — Resultados do modelo de previsão de atraso",
         "",
         "Gerado por `src/treinar_modelo.py` (seed 42). Divisão temporal: "
-        f"treino ≤ 2017 ({len(treino):,}".replace(",", ".") + f" pedidos, "
-        f"{int(treino[ALVO].sum()):,}".replace(",", ".")
-        + f" atrasos = {treino[ALVO].mean():.2%}); teste 2018 "
-        f"({len(teste):,}".replace(",", ".") + f" pedidos, "
-        f"{int(teste[ALVO].sum()):,}".replace(",", ".")
-        + f" atrasos = {teste[ALVO].mean():.2%}).",
+        f"treino ≤ 2017 ({_fmt(len(treino))} pedidos, "
+        f"{_fmt(int(treino[ALVO].sum()))} atrasos = "
+        f"{treino[ALVO].mean():.2%}); teste 2018 "
+        f"({_fmt(len(teste))} pedidos, "
+        f"{_fmt(int(teste[ALVO].sum()))} atrasos = "
+        f"{teste[ALVO].mean():.2%}).",
         "",
         "| Modelo | Acurácia | ROC-AUC | PR-AUC | Precisão@0,5 | Recall@0,5 | F1 | Captura top 10% | Captura top 20% |",
         "|---|---|---|---|---|---|---|---|---|",

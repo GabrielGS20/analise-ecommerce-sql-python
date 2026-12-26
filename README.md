@@ -61,8 +61,10 @@ projeto-dados-sql-python/
 │   ├── etl.py              # CSVs -> SQLite (+ geo_prefixo, via geo.py)
 │   ├── analise.py          # executa as consultas e gera o dashboard
 │   ├── geo.py              # Fase 1: geolocalização por prefixo de CEP
-│   └── features.py         # Fase 1: gera a tabela features_pedido
-├── notebooks/              # próximas fases: EDA e modelo (ver README da pasta)
+│   ├── features.py         # Fase 1: gera a tabela features_pedido
+│   └── treinar_modelo.py   # Fase 3: treina/avalia o modelo de atraso
+├── models/                 # Fase 3: modelo_atraso.joblib + metricas_modelo.json
+├── notebooks/              # Fases 2-3: EDA e modelo (ver README da pasta)
 ├── app/                    # próximas fases: dashboard Streamlit (ver README da pasta)
 └── output/
     └── resumo_resultados.md  # resultado de todas as consultas em tabelas
@@ -211,6 +213,47 @@ atrasados)? Resumo em texto: `output/eda_achados.md`.
   2,46%, porque o prazo já embute a dificuldade da rota). Sinais
   fracos e complementares → é o cenário da Fase 3: modelo
   multivariado avaliado por ranking de risco.
+
+## Fase 3 — Modelo de previsão de atraso
+
+Modelo de classificação sobre a `features_pedido` para prever o
+atraso **no momento da compra**, em `src/treinar_modelo.py`
+(reproduzível, seed 42) e narrado no notebook
+`notebooks/02_modelo_atraso.ipynb`. Relatório completo:
+`output/modelo_resultados.md`.
+
+- **Divisão temporal estrita:** treino ≤ 2017 (43.698 pedidos,
+  2.882 atrasos = 6,60%); teste = 2018 (52.778 pedidos, 4.945
+  atrasos = 9,37%). Sem embaralhar — e tudo que é ajustado
+  (imputação, one-hot, escala) é ajustado só no treino, dentro
+  de `Pipeline` do sklearn.
+- **Tratamentos:** distância > 4.500 km (erro de coordenada da
+  Fase 1) vira ausente; distância ausente ganha flag própria e
+  imputação pela mediana do treino.
+- **Modelos comparados:** baseline "sempre no prazo", Regressão
+  Logística, Random Forest e HistGradientBoosting.
+
+| Modelo | Acurácia | ROC-AUC | PR-AUC | Recall@0,5 | Captura top 10% | Captura top 20% |
+|---|---|---|---|---|---|---|
+| baseline (sempre no prazo) | 0,906 | 0,500 | 0,094 | 0,000 | 10,0% | 20,0% |
+| Regressão Logística | 0,761 | 0,637 | 0,144 | 0,364 | 17,7% | 34,6% |
+| Random Forest | 0,906 | 0,632 | 0,142 | 0,000 | 18,4% | 33,5% |
+| **HistGradientBoosting** | 0,754 | **0,670** | **0,172** | **0,404** | **22,7%** | **36,3%** |
+
+**Leitura honesta:** a baseline inútil tem a maior acurácia da
+tabela (0,906, com recall zero) — com 8% de positivos, acurácia
+não mede nada aqui. O modelo escolhido (HistGradientBoosting,
+por PR-AUC + ranking) tem desempenho **modesto como oráculo**
+individual, mas funciona como **ranking de risco**: os 10% de
+pedidos de maior risco previsto concentram 22,7% dos atrasos
+reais (lift de 2,27× sobre o aleatório) — é assim que ele seria
+usado: priorizar acompanhamento dos pedidos do topo, não
+bloquear compras. As variáveis que mais importam
+(permutation importance): `prazo_prometido_dias`,
+`estado_cliente`, `mes_compra`, `distancia_km_media` e
+`peso_total_g`. O artefato final é o Pipeline completo em
+`models/modelo_atraso.joblib` (é ele que o dashboard da
+Fase 5 vai carregar).
 
 ## Próximos passos
 

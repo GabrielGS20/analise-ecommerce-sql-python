@@ -176,3 +176,59 @@ Fecho da EDA para a Fase 3: nenhuma correlação individual passa
 de |0,06| (a maior é distância, +0,059). Não prometa "acurácia
 de 95%": prometa **ranking de risco** — separar os pedidos com
 mais chance de atrasar dos demais, combinando os sinais fracos.
+
+## 11. Fase 3: o que você precisa saber defender
+
+O modelo prevê atraso no momento da compra, treinado sobre a
+`features_pedido` (`src/treinar_modelo.py`, notebook
+`notebooks/02_modelo_atraso.ipynb`). Os pontos que um
+entrevistador técnico vai sondar:
+
+- **Por que divisão temporal, e não aleatória?** Porque o uso
+  real é treinar no passado e prever o futuro. Embaralhar
+  mistura 2018 no treino para "prever" 2017 — vazamento de
+  futuro que infla a métrica. Treino ≤ 2017 (43.698 pedidos,
+  6,60% de atraso); teste = 2018 (52.778; 9,37%). A taxa subiu
+  entre os anos: divisão aleatória esconderia essa mudança de
+  regime, a temporal expõe.
+- **Por que acurácia não serve aqui?** Com ~8% de positivos,
+  prever "nunca atrasa" acerta 90,6% no teste — e tem recall
+  zero. A baseline está na tabela justamente para expor isso.
+  Acurácia alta em base desbalanceada é armadilha, não mérito.
+- **O que é PR-AUC (e por que ele escolheu o modelo)?** É a
+  área sob a curva precisão × recall varrendo todos os
+  limiares. A baseline dela é a prevalência (0,094 no teste):
+  qualquer modelo abaixo disso é pior que o chute. O vencedor,
+  HistGradientBoosting, fez 0,172 — quase o dobro da baseline.
+  ROC-AUC dele: 0,670 (0,5 = aleatório, 1,0 = perfeito).
+- **O que o ranking de risco significa pro negócio?** Ordenando
+  o teste pela probabilidade prevista, os 10% de maior risco
+  concentram 22,7% de todos os atrasos reais (lift 2,27× sobre
+  o aleatório); os 20% concentram 36,3%. Uso prático: priorizar
+  acompanhamento/expedição desse topo — não bloquear pedido
+  individual, porque a precisão no limiar 0,5 é baixa (~0,17).
+  O modelo é uma fila de prioridade, não um oráculo.
+- **As variáveis que mandam — e a história delas:**
+  `prazo_prometido_dias` em 1º (é a relação inversa da Fase 2:
+  prazo curto é promessa agressiva, prazo folgado já embute a
+  dificuldade da rota), `estado_cliente` em 2º (atraso é
+  geográfico: AL 23,93% × SP 5,89%), depois `mes_compra`
+  (sazonalidade/crescimento — cite com cautela), distância
+  média e peso total.
+- **Tratamentos que podem ser sondados:** distância > 4.500 km
+  virou ausente (coordenada errada da Fase 1; impossível no
+  Brasil) em vez de apagar o pedido; distância ausente tem flag
+  própria + mediana do treino; imputação/encoding/escala
+  ajustados **só no treino**, dentro do Pipeline — ajustar no
+  conjunto todo seria outro vazamento, mais sutil.
+- **O detalhe do Random Forest:** recall zero no limiar 0,5
+  (as probabilidades dele nunca chegam a 0,5), mas ranking
+  razoável (18,4% no top 10%). Mostra que limiar padrão é
+  arbitrário e que probabilidade mal calibrada não invalida
+  ranking — e que você sabe a diferença.
+- **Limitações, sem medo de falar:** ROC-AUC 0,67 é modesto
+  porque os sinais individuais são fracos (Fase 2: |correlação|
+  ≤ 0,06) e o dataset não tem estoque, transportadora nem
+  clima. Quem prometer 95% nesse problema vazou dado. O
+  artefato é o Pipeline completo salvo em
+  `models/modelo_atraso.joblib` — é ele que a Fase 5 carrega.

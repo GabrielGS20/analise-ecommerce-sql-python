@@ -1,0 +1,195 @@
+{
+  "modelo_escolhido": "hist_gb",
+  "criterio_escolha": "maior PR-AUC no teste (desempate: captura top 20%)",
+  "seed": 42,
+  "divisao": {
+    "treino_ate": "2017-12-31",
+    "treino_linhas": 43698,
+    "treino_positivos": 2882,
+    "teste_ano": 2018,
+    "teste_linhas": 52778,
+    "teste_positivos": 4945
+  },
+  "features_numericas": [
+    "valor_total",
+    "frete_total",
+    "frete_sobre_preco",
+    "qtd_itens",
+    "qtd_vendedores",
+    "peso_total_g",
+    "volume_total_cm3",
+    "preco_medio_item",
+    "prazo_prometido_dias",
+    "tempo_aprovacao_horas",
+    "distancia_km_media",
+    "distancia_km_max",
+    "mesmo_estado",
+    "mes_compra",
+    "dia_semana_compra",
+    "num_parcelas",
+    "distancia_ausente"
+  ],
+  "features_categoricas": [
+    "estado_cliente",
+    "categoria_principal",
+    "pagamento_principal"
+  ],
+  "resultados": [
+    {
+      "modelo": "baseline_sempre_no_prazo",
+      "acuracia": 0.9063056576603888,
+      "roc_auc": 0.5,
+      "pr_auc": 0.0936943423396112,
+      "precisao_0.5": 0.0,
+      "recall_0.5": 0.0,
+      "f1_0.5": 0.0,
+      "captura_top10": 0.1,
+      "captura_top20": 0.2,
+      "lift_top10": 1.0
+    },
+    {
+      "modelo": "logistica",
+      "acuracia": 0.7609041646140438,
+      "roc_auc": 0.6372041402810338,
+      "pr_auc": 0.1437528696767786,
+      "precisao_0.5": 0.15971975877970912,
+      "recall_0.5": 0.36420626895854397,
+      "f1_0.5": 0.22205782627458234,
+      "captura_top10": 0.17714863498483316,
+      "captura_top20": 0.3460060667340748,
+      "lift_top10": 1.7714863498483315
+    },
+    {
+      "modelo": "random_forest",
+      "acuracia": 0.9062867103717458,
+      "roc_auc": 0.6316697309524203,
+      "pr_auc": 0.14222624840896095,
+      "precisao_0.5": 0.0,
+      "recall_0.5": 0.0,
+      "f1_0.5": 0.0,
+      "captura_top10": 0.18422649140546007,
+      "captura_top20": 0.3352881698685541,
+      "lift_top10": 1.8422649140546006
+    },
+    {
+      "modelo": "hist_gb",
+      "acuracia": 0.7536284057751336,
+      "roc_auc": 0.6698315657840325,
+      "pr_auc": 0.17172491013185187,
+      "precisao_0.5": 0.16580955540809555,
+      "recall_0.5": 0.40424671385237615,
+      "f1_0.5": 0.23516263749191224,
+      "captura_top10": 0.22709807886754296,
+      "captura_top20": 0.36299292214357937,
+      "lift_top10": 2.2709807886754296
+    }
+  ],
+  "matriz_confusao_melhor": {
+    "vn": 37776,
+    "fp": 10057,
+    "fn": 2946,
+    "vp": 1999
+  },
+  "importancia_permutacao": [
+    {
+      "feature": "prazo_prometido_dias",
+      "importancia_pr_auc": 0.048454519124893,
+      "desvio": 0.0027001334858136427
+    },
+    {
+      "feature": "estado_cliente",
+      "importancia_pr_auc": 0.023345266406458627,
+      "desvio": 0.006573557047815156
+    },
+    {
+      "feature": "mes_compra",
+      "importancia_pr_auc": 0.014673722101106845,
+      "desvio": 0.0026152957941284697
+    },
+    {
+      "feature": "distancia_km_media",
+      "importancia_pr_auc": 0.009709418791984798,
+      "desvio": 0.0020584440486042734
+    },
+    {
+      "feature": "peso_total_g",
+      "importancia_pr_auc": 0.007281563533981411,
+      "desvio": 0.002280192236817667
+    },
+    {
+      "feature": "distancia_km_max",
+      "importancia_pr_auc": 0.002484837686779734,
+      "desvio": 0.003020927831802502
+    },
+    {
+      "feature": "volume_total_cm3",
+      "importancia_pr_auc": 0.002207402824210397,
+      "desvio": 0.0014153070313907981
+    },
+    {
+      "feature": "qtd_vendedores",
+      "importancia_pr_auc": 0.002150575497285795,
+      "desvio": 0.0007326984224219157
+    },
+    {
+      "feature": "valor_total",
+      "importancia_pr_auc": 0.0021083302284901516,
+      "desvio": 0.0013311860618427174
+    },
+    {
+      "feature": "frete_total",
+      "importancia_pr_auc": 0.001974755196632655,
+      "desvio": 0.0018507301120894756
+    },
+    {
+      "feature": "qtd_itens",
+      "importancia_pr_auc": 0.0017858801722513806,
+      "desvio": 0.0011191378999287726
+    },
+    {
+      "feature": "mesmo_estado",
+      "importancia_pr_auc": 0.001474672801027932,
+      "desvio": 0.0006766382369553104
+    },
+    {
+      "feature": "distancia_ausente",
+      "importancia_pr_auc": 0.0008106298621366858,
+      "desvio": 9.24988405650796e-05
+    },
+    {
+      "feature": "num_parcelas",
+      "importancia_pr_auc": -0.00018925427432679444,
+      "desvio": 0.0006251047463557462
+    },
+    {
+      "feature": "pagamento_principal",
+      "importancia_pr_auc": -0.00032198482387112983,
+      "desvio": 0.0008626526898238338
+    },
+    {
+      "feature": "preco_medio_item",
+      "importancia_pr_auc": -0.0005060585495373304,
+      "desvio": 0.001247610602772034
+    },
+    {
+      "feature": "dia_semana_compra",
+      "importancia_pr_auc": -0.0010004656534913724,
+      "desvio": 0.0018763204292674787
+    },
+    {
+      "feature": "frete_sobre_preco",
+      "importancia_pr_auc": -0.0014505308243106419,
+      "desvio": 0.0011981783946237994
+    },
+    {
+      "feature": "tempo_aprovacao_horas",
+      "importancia_pr_auc": -0.0016513459399663754,
+      "desvio": 0.002159639207070199
+    },
+    {
+      "feature": "categoria_principal",
+      "importancia_pr_auc": -0.002717656262261875,
+      "desvio": 0.0021634917368532924
+    }
+  ]
+}

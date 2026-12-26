@@ -188,6 +188,30 @@ python src/geo.py        # (re)cria a tabela geo_prefixo
 python src/features.py   # (re)cria features_pedido + CSV
 ```
 
+## Fase 2 — EDA (análise exploratória)
+
+Notebook `notebooks/01_eda.ipynb`, executado do zero, no formato
+hipótese → resultado → conclusão: o que explica o atraso de
+entrega na base `features_pedido` (96.476 pedidos, 7.827
+atrasados)? Resumo em texto: `output/eda_achados.md`.
+
+**Os 3 principais achados:**
+- **O atraso é geográfico:** AL atrasa 23,93% e MA 19,67%
+  (estado do cliente, mín. 100 pedidos), contra SP 5,89% e PR
+  5,00% — ~4x de diferença. Pedidos no mesmo estado
+  (vendedor = cliente) atrasam 6,06%, contra 9,27% interestaduais.
+- **O atraso derruba a nota; o frete, não:** nota média 4,29
+  (no prazo) x 2,57 (atrasado), com a avaliação mais recente de
+  cada pedido. A nota por faixa de frete/preço é plana
+  (4,20 → 4,11). Prever atraso é prever insatisfação.
+- **Nenhuma feature sozinha explica o atraso:** as maiores
+  correlações com o alvo são distancia_km_media (+0,059),
+  mesmo_estado (−0,056) e prazo_prometido_dias (−0,047 — relação
+  inversa: prazo até 10 dias atrasa 17,30%, prazo > 40 dias só
+  2,46%, porque o prazo já embute a dificuldade da rota). Sinais
+  fracos e complementares → é o cenário da Fase 3: modelo
+  multivariado avaliado por ranking de risco.
+
 ## Próximos passos
 
 - Aprofundar o cruzamento receita x frete (Q11 já cobre por categoria) com a análise por estado

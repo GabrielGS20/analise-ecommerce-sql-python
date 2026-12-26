@@ -10,8 +10,8 @@ da evolução do projeto para ciência de dados:
   de entrega, treinado sobre a tabela `features_pedido` gerada
   na Fase 1 (ver `src/features.py`).
 
-Nenhum notebook mora aqui ainda: a Fase 1 só preparou a fundação
-(dados, geolocalização e features). Os notebooks devem apenas
+`01_eda.ipynb` (Fase 2) já mora aqui, executado do zero com os
+outputs salvos. Os notebooks devem apenas
 **ler** o banco/`features_pedido.csv` — a geração das features
 fica sempre em `src/features.py`, para ser reproduzível fora de
 notebook também.

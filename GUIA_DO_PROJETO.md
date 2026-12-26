@@ -129,3 +129,50 @@ Quatro decisões são as que um entrevistador técnico vai sondar:
   data de entrega e 6 cancelados têm — 96.478 − 8 + 6 = **96.476**.
   Saber explicar essa diferença de 2 mostra que você conferiu os
   dados em vez de aceitar o primeiro número.
+
+## 10. Fase 2: o que você precisa saber defender
+
+A EDA (`notebooks/01_eda.ipynb`) testou hipóteses sobre o atraso
+antes de qualquer modelo. Os 3 achados que importam:
+
+- **O atraso é geográfico — esse é o achado nº 1.** Estado do
+  cliente: AL 23,93%, MA 19,67% contra SP 5,89% e PR 5,00%
+  (mínimo de 100 pedidos por estado). Mesmo estado
+  (vendedor = cliente) atrasa 6,06%; interestadual, 9,27%.
+  Se perguntarem "qual o maior fator de atraso?", é a geografia
+  da rota — não a categoria do produto (que varia só de 5,43% a
+  9,87% e teve a hipótese "produto pesado atrasa mais" refutada).
+- **Atraso derruba a nota; frete caro, não.** Nota média 4,29
+  (no prazo) x 2,57 (atrasado): queda de 1,73 ponto. A nota por
+  faixa de frete/preço é plana (4,20 → 4,11). Essa é a frase de
+  negócio da entrevista: "o cliente tolera frete caro; o que ele
+  não tolera é atraso — por isso prever atraso é prever
+  insatisfação". E a nota entra na EDA só como **desfecho**:
+  usá-la como feature do modelo seria leakage (seção 9).
+- **Prazo prometido tem relação inversa com o atraso — e você
+  sabe explicar por quê.** Prazo até 10 dias atrasa 17,30%;
+  prazo > 40 dias, 2,46% (Spearman −0,047). Não é erro: o prazo
+  já embute a dificuldade da rota. Prazo folgado raramente
+  estoura; prazo curto é promessa agressiva. Entrevistador gosta
+  de testar se você decora o sinal ou entende o mecanismo.
+
+E os 3 tratamentos que podem ser sondados:
+
+- **Volumes mínimos (100/estado, 500/categoria):** sem corte,
+  um estado com 20 pedidos e 5 atrasos "teria 25%" sem
+  significar nada. Taxa sem volume é ruído.
+- **Exclusão dos > 4.500 km (só 4 pedidos):** são as
+  coordenadas erradas do arquivo original (seção 9). Foram
+  excluídos só da análise de distância, contados e declarados —
+  dado ruim se documenta e se isola, não se apaga em silêncio.
+  Os 476 sem distância (CEP sem geo) saem pela mesma razão:
+  não há o que analisar.
+- **Avaliação mais recente por pedido:** 547 pedidos têm mais
+  de uma avaliação; a última é a que reflete a experiência
+  final do cliente. Usar a média ou a primeira misturaria
+  momentos diferentes da mesma compra.
+
+Fecho da EDA para a Fase 3: nenhuma correlação individual passa
+de |0,06| (a maior é distância, +0,059). Não prometa "acurácia
+de 95%": prometa **ranking de risco** — separar os pedidos com
+mais chance de atrasar dos demais, combinando os sinais fracos.

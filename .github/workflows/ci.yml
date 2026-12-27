@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      # Python fixo de propósito: o scikit-learn está pinado em
+      # 1.5.2 no requirements.txt (versão que serializou o modelo)
+      # e essa linha do sklearn suporta até o Python 3.12. Subir o
+      # Python sem revisar o pin pode quebrar a suíte — é o mesmo
+      # problema de reprodutibilidade documentado na Fase 5.
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      # A suíte é hermética: roda sem o banco de ~114 MB e sem os
+      # CSVs brutos (não versionados). Os testes que dependem dos
+      # dados locais são pulados automaticamente (skipif).
+      - name: Rodar os testes
+        run: python -m pytest -q

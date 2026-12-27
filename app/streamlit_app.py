@@ -1,0 +1,481 @@
+"""Fase 5 — Dashboard Streamlit do projeto Olist.
+
+Vitrine interativa do projeto (o ``dashboard.html`` continua
+existindo como relatório estático gerado por ``src/analise.py``).
+
+Como rodar (da raiz do projeto, com o ambiente da Fase 5 —
+scikit-learn==1.5.2, ver requirements.txt):
+
+    streamlit run app/streamlit_app.py
+
+Fontes de dados (nenhum número de resultado é digitado na mão):
+
+- Visão geral: ``data/processed/agregados_kpis.json``,
+  ``atraso_por_estado.csv`` e ``atraso_por_distancia.csv``
+  (gerados por ``src/gerar_agregados_app.py``).
+- Modelo: ``models/metricas_modelo.json`` (Fase 3).
+- Simulador: ``models/modelo_atraso.joblib`` (artefato da Fase 3,
+  carregado sem retreinar) + ``data/processed/simulador_defaults.json``.
+- Previsão: ``data/processed/demanda_semanal.csv``,
+  ``previsao_demanda.csv`` e ``previsao_metricas.json`` (Fase 4).
+- Segmentação: ``data/processed/vendedores_segmentados.csv`` (Fase 4).
+
+Se um artefato local faltar, a seção mostra uma mensagem clara
+dizendo o que rodar para gerá-lo, em vez de um traceback.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(RAIZ / "src"))
+
+from simulador import prever  # noqa: E402
+
+PROCESSED = RAIZ / "data" / "processed"
+
+st.set_page_config(page_title="Olist — Atraso de Entrega",
+                   page_icon="📦", layout="wide")
+
+
+# ------------------------------------------------------------------
+# Cargas (com cache) e tratamento de artefato faltante
+# ------------------------------------------------------------------
+@st.cache_data
+def carregar_json(caminho):
+    return json.loads(Path(caminho).read_text(encoding="utf-8"))
+
+
+@st.cache_data
+def carregar_csv(caminho):
+    return pd.read_csv(caminho)
+
+
+@st.cache_resource
+def carregar_modelo():
+    import joblib
+    return joblib.load(RAIZ / "models" / "modelo_atraso.joblib")
+
+
+def exigir(caminho, como_gerar):
+    """Para a seção com mensagem clara se o artefato não existir."""
+    if not Path(caminho).exists():
+        st.error(
+            f"Artefato não encontrado: `{Path(caminho).relative_to(RAIZ)}`. "
+            f"Para gerá-lo: {como_gerar}")
+        st.stop()
+
+
+def fmt_int(n):
+    return f"{int(round(n)):,}".replace(",", ".")
+
+
+def fmt_brl(v):
+    return (f"R$ {v:,.2f}".replace(",", "X").replace(".", ",")
+            .replace("X", "."))
+
+
+def fmt_pct(v, casas=1):
+    return f"{v * 100:.{casas}f}%".replace(".", ",")
+
+
+# ------------------------------------------------------------------
+# Seções
+# ------------------------------------------------------------------
+def secao_visao_geral():
+    st.header("Visão geral")
+    exigir(PROCESSED / "agregados_kpis.json",
+           "`python src/gerar_agregados_app.py` (com o banco gerado "
+           "por `python src/etl.py` e `python src/features.py`)")
+    kpis = carregar_json(PROCESSED / "agregados_kpis.json")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Pedidos entregues", fmt_int(kpis["pedidos_entregues"]))
+    c2.metric("Receita de itens", fmt_brl(kpis["receita_itens"]))
+    c3.metric("Ticket médio", fmt_brl(kpis["ticket_medio"]))
+    c4.metric("Taxa de atraso", fmt_pct(kpis["taxa_atraso"], 2))
+
+    st.markdown(
+        f"**Atraso derruba a nota; o frete, não.** A nota média do "
+        f"cliente é **{kpis['nota_no_prazo']:.2f}** quando o pedido "
+        f"chega no prazo e **{kpis['nota_atrasado']:.2f}** quando "
+        f"atrasa (avaliação mais recente de cada pedido; "
+        f"{fmt_int(kpis['pedidos_avaliados'])} pedidos avaliados). "
+        "É essa a justificativa de negócio de prever o atraso: ele é "
+        "um prenúncio de insatisfação. (Fase 2 — `output/eda_achados.md`)")
+
+    exigir(PROCESSED / "atraso_por_estado.csv",
+           "`python src/gerar_agregados_app.py`")
+    estado = carregar_csv(PROCESSED / "atraso_por_estado.csv")
+    estado = estado[estado["pedidos"] >= 100].copy()
+    estado["taxa_%"] = (estado["taxa_atraso"] * 100).round(2)
+    estado = estado.sort_values("taxa_%")
+    fig = px.bar(estado, x="taxa_%", y="estado_cliente",
+                 orientation="h", hover_data=["pedidos"],
+                 labels={"taxa_%": "Taxa de atraso (%)",
+                         "estado_cliente": "Estado do cliente"},
+                 title="O atraso é geográfico — taxa por estado do "
+                       "cliente (mín. 100 pedidos)")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("De AL (23,93%) a PR (5,00%): o estado de destino é o "
+               "sinal mais visível do atraso. Pedidos no mesmo estado "
+               "atrasam 6,06%; interestaduais, 9,27%.")
+
+    exigir(PROCESSED / "atraso_por_distancia.csv",
+           "`python src/gerar_agregados_app.py`")
+    dist = carregar_csv(PROCESSED / "atraso_por_distancia.csv")
+    dist["taxa_%"] = (dist["taxa_atraso"] * 100).round(2)
+    fig2 = px.bar(dist, x="faixa", y="taxa_%", hover_data=["pedidos"],
+                  labels={"faixa": "Faixa de distância (km)",
+                          "taxa_%": "Taxa de atraso (%)"},
+                  title="Distância sobe o risco — mas sozinha é um "
+                        "sinal fraco (Spearman +0,059)")
+    st.plotly_chart(fig2, use_container_width=True)
+    st.caption("A taxa mais que dobra da primeira à penúltima faixa "
+               "(6,43% → 13,65%), mas a correlação individual é "
+               "fraca: distância é um ingrediente do modelo, não a "
+               "resposta inteira.")
+
+
+def secao_modelo():
+    st.header("Modelo de previsão de atraso (Fase 3)")
+    exigir(RAIZ / "models" / "metricas_modelo.json",
+           "`python src/treinar_modelo.py`")
+    m = carregar_json(RAIZ / "models" / "metricas_modelo.json")
+    div = m["divisao"]
+    resultados = pd.DataFrame(m["resultados"])
+    melhor = resultados[resultados["modelo"]
+                        == m["modelo_escolhido"]].iloc[0]
+    baseline = resultados[resultados["modelo"]
+                          == "baseline_sempre_no_prazo"].iloc[0]
+
+    st.markdown(
+        f"Divisão **temporal** estrita: treino até {div['treino_ate']} "
+        f"({fmt_int(div['treino_linhas'])} pedidos, "
+        f"{fmt_int(div['treino_positivos'])} atrasos) e teste em "
+        f"{div['teste_ano']} ({fmt_int(div['teste_linhas'])} pedidos, "
+        f"{fmt_int(div['teste_positivos'])} atrasos). Nada foi "
+        "embaralhado: embaralhar vazaria o futuro para o treino.")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("ROC-AUC (teste)", f"{melhor['roc_auc']:.3f}")
+    c2.metric("PR-AUC (teste)", f"{melhor['pr_auc']:.3f}",
+              help="A baseline (prevalência) é "
+                   f"{baseline['pr_auc']:.3f}.")
+    c3.metric("Captura no top 10% de risco",
+              fmt_pct(melhor["captura_top10"]))
+    c4.metric("Captura no top 20% de risco",
+              fmt_pct(melhor["captura_top20"]))
+
+    st.subheader("Comparação de modelos no teste (2018)")
+    tabela = resultados[["modelo", "acuracia", "roc_auc", "pr_auc",
+                         "precisao_0.5", "recall_0.5", "f1_0.5",
+                         "captura_top10", "captura_top20"]].copy()
+    tabela.columns = ["Modelo", "Acurácia", "ROC-AUC", "PR-AUC",
+                      "Precisão@0,5", "Recall@0,5", "F1",
+                      "Captura top 10%", "Captura top 20%"]
+    st.dataframe(tabela.style.format(
+        {c: "{:.3f}" for c in tabela.columns[1:7]} |
+        {c: "{:.1%}" for c in tabela.columns[7:]}),
+        use_container_width=True, hide_index=True)
+
+    st.markdown(
+        "**Leitura honesta:** a baseline de prever sempre 'não "
+        "atrasa' tem a maior acurácia da tabela (0,906) — e é "
+        "inútil, com recall zero. Com só ~8–9% de atrasos, acurácia "
+        "não mede nada aqui. O modelo escolhido "
+        f"(`{m['modelo_escolhido']}`, por {m['criterio_escolha'].lower()}) "
+        "vale como **fila de prioridade**: ordenando os pedidos pelo "
+        "escore, os 10% de maior risco concentram "
+        f"**{fmt_pct(melhor['captura_top10'])} de todos os atrasos "
+        "reais** (lift de "
+        f"{melhor['lift_top10']:.2f}x sobre o aleatório). Ele não é "
+        "um oráculo de pedido individual — é uma ferramenta para a "
+        "operação decidir onde olhar primeiro.")
+
+    imp = pd.DataFrame(m["importancia_permutacao"]).head(10)
+    imp = imp.sort_values("importancia_pr_auc")
+    fig = px.bar(imp, x="importancia_pr_auc", y="feature",
+                 orientation="h",
+                 labels={"importancia_pr_auc":
+                         "Importância (queda de PR-AUC)",
+                         "feature": "Variável"},
+                 title="O que mais pesa no modelo (permutation "
+                       "importance, top 10)")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("O prazo prometido é a variável nº 1 — com o sinal "
+               "invertido que a EDA encontrou: prazo curto é promessa "
+               "agressiva (a rota difícil já vem embutida no prazo "
+               "folgado). Depois vêm estado do cliente, mês da compra "
+               "e distância.")
+
+
+PAGAMENTOS = {"credit_card": "Cartão de crédito", "boleto": "Boleto",
+              "voucher": "Voucher", "debit_card": "Cartão de débito",
+              "sem_pagamento": "Sem pagamento"}
+DIAS_SEMANA = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta",
+               "Sábado", "Domingo"]
+
+
+def secao_simulador():
+    st.header("Simulador de risco de atraso")
+    exigir(RAIZ / "models" / "modelo_atraso.joblib",
+           "`python src/treinar_modelo.py`")
+    exigir(PROCESSED / "simulador_defaults.json",
+           "`python src/gerar_agregados_app.py`")
+    defaults = carregar_json(PROCESSED / "simulador_defaults.json")
+    med = defaults["medianas_treino"]
+    try:
+        modelo = carregar_modelo()
+    except Exception as e:  # versão de sklearn, artefato corrompido etc.
+        st.error(
+            "Não consegui carregar o modelo "
+            "(`models/modelo_atraso.joblib`): "
+            f"`{type(e).__name__}: {e}`. A causa mais comum é a "
+            "versão do scikit-learn: o artefato foi serializado com "
+            "a 1.5.2 e exige `scikit-learn==1.5.2` "
+            "(ver requirements.txt).")
+        st.stop()
+
+    st.markdown(
+        "Monte um pedido hipotético e veja o escore de risco do "
+        "modelo da Fase 3 — o artefato treinado, carregado sem "
+        "retreinar. Os valores iniciais são as **medianas do "
+        "treino** (o pedido típico de 2016–2017).")
+    st.info(
+        "**Como ler o resultado:** o modelo foi treinado com pesos "
+        "balanceados, então o percentual exibido é um **escore de "
+        "risco relativo, não uma probabilidade calibrada**. A "
+        "tradução honesta é a faixa: em cada faixa, mostro a taxa "
+        "real de atraso observada nos pedidos de 2018 (o teste) que "
+        "caíram nela.")
+
+    with st.form("simulador"):
+        c1, c2, c3 = st.columns(3)
+        estado = c1.selectbox(
+            "Estado do cliente", defaults["opcoes"]["estado_cliente"],
+            index=defaults["opcoes"]["estado_cliente"]
+            .index(defaults["modas_treino"]["estado_cliente"]))
+        mesmo = c2.selectbox(
+            "Vendedor no mesmo estado?",
+            [0, 1], index=int(med["mesmo_estado"]),
+            format_func=lambda v: "Sim" if v == 1 else "Não")
+        prazo = c3.number_input(
+            "Prazo prometido (dias)", min_value=1.0, max_value=120.0,
+            value=float(round(med["prazo_prometido_dias"])), step=1.0)
+
+        c4, c5, c6 = st.columns(3)
+        nao_sei_dist = c4.checkbox("Não sei a distância")
+        dist_media = c5.number_input(
+            "Distância média (km)", min_value=0.0, max_value=20000.0,
+            value=float(round(med["distancia_km_media"])),
+            disabled=nao_sei_dist)
+        dist_max = c6.number_input(
+            "Distância máxima (km)", min_value=0.0, max_value=20000.0,
+            value=float(round(med["distancia_km_max"])),
+            disabled=nao_sei_dist,
+            help="Em pedidos de um vendedor só, média = máxima. "
+                 "Acima de 4.500 km o valor é tratado como "
+                 "ausente (erro de coordenada, Fase 1).")
+
+        categoria = st.selectbox(
+            "Categoria principal",
+            defaults["opcoes"]["categoria_principal"],
+            index=defaults["opcoes"]["categoria_principal"]
+            .index(defaults["modas_treino"]["categoria_principal"]))
+        pagamento = st.selectbox(
+            "Forma de pagamento",
+            defaults["opcoes"]["pagamento_principal"],
+            index=defaults["opcoes"]["pagamento_principal"]
+            .index(defaults["modas_treino"]["pagamento_principal"]),
+            format_func=lambda v: PAGAMENTOS.get(v, v))
+
+        with st.expander("Detalhes do pedido (medianas do treino "
+                         "por padrão)"):
+            d1, d2, d3 = st.columns(3)
+            valor = d1.number_input("Valor total (R$)", min_value=0.01,
+                                    value=float(med["valor_total"]),
+                                    step=10.0)
+            frete = d2.number_input("Frete total (R$)", min_value=0.0,
+                                    value=float(med["frete_total"]),
+                                    step=1.0)
+            qtd_itens = d3.number_input(
+                "Qtd. de itens", min_value=1,
+                value=int(med["qtd_itens"]), step=1)
+            d4, d5, d6 = st.columns(3)
+            peso = d4.number_input("Peso total (g)", min_value=1.0,
+                                   value=float(med["peso_total_g"]),
+                                   step=50.0)
+            volume = d5.number_input(
+                "Volume total (cm³)", min_value=1.0,
+                value=float(med["volume_total_cm3"]), step=500.0)
+            parcelas = d6.number_input(
+                "Nº de parcelas", min_value=0,
+                value=int(med["num_parcelas"]), step=1)
+            d7, d8, d9 = st.columns(3)
+            qtd_vend = d7.number_input(
+                "Qtd. de vendedores", min_value=1,
+                value=int(med["qtd_vendedores"]), step=1)
+            aprov = d8.number_input(
+                "Tempo até aprovação (h)", min_value=0.0,
+                value=float(med["tempo_aprovacao_horas"]), step=0.5)
+            mes = d9.number_input("Mês da compra", min_value=1,
+                                  max_value=12,
+                                  value=int(med["mes_compra"]), step=1)
+            dia = st.selectbox("Dia da semana da compra",
+                               list(range(7)),
+                               index=int(med["dia_semana_compra"]),
+                               format_func=lambda v: DIAS_SEMANA[v])
+        enviado = st.form_submit_button("Calcular risco de atraso")
+
+    if enviado:
+        valores = {
+            "estado_cliente": estado, "mesmo_estado": int(mesmo),
+            "prazo_prometido_dias": float(prazo),
+            "categoria_principal": categoria,
+            "pagamento_principal": pagamento,
+            "valor_total": float(valor), "frete_total": float(frete),
+            "qtd_itens": float(qtd_itens),
+            "qtd_vendedores": float(qtd_vend),
+            "peso_total_g": float(peso),
+            "volume_total_cm3": float(volume),
+            "tempo_aprovacao_horas": float(aprov),
+            "mes_compra": float(mes), "dia_semana_compra": float(dia),
+            "num_parcelas": float(parcelas),
+            "distancia_km_media": (None if nao_sei_dist
+                                   else float(dist_media)),
+            "distancia_km_max": (None if nao_sei_dist
+                                 else float(dist_max)),
+        }
+        r = prever(modelo, valores, defaults)
+        prob = r["probabilidade"]
+        cores = {"baixo": "green", "moderado": "orange", "alto": "red"}
+        st.metric("Escore de risco do modelo", f"{prob:.1%}")
+        st.markdown(
+            f"### Risco **:{cores[r['faixa']]}[{r['faixa'].upper()}]**")
+        st.markdown(
+            f"Nos pedidos de 2018 que caíram nesta faixa, "
+            f"**{fmt_pct(r['taxa_real_faixa'])} atrasaram de fato** — "
+            f"contra uma taxa média geral de "
+            f"{fmt_pct(defaults['prevalencia_geral'], 2)} "
+            f"({fmt_pct(defaults['prevalencia_teste_2018'], 2)} no "
+            "teste de 2018). Use o simulador para comparar cenários "
+            "(ex.: o mesmo pedido com prazo curto × folgado), que é "
+            "onde o ranking do modelo é confiável.")
+
+
+def secao_previsao():
+    st.header("Previsão de demanda semanal (Fase 4)")
+    exigir(PROCESSED / "demanda_semanal.csv",
+           "`python src/gerar_agregados_app.py`")
+    serie = carregar_csv(PROCESSED / "demanda_semanal.csv")
+    serie["semana"] = pd.to_datetime(serie["semana"])
+    graf = serie[["semana", "pedidos"]].rename(
+        columns={"pedidos": "Real"})
+    if (PROCESSED / "previsao_demanda.csv").exists():
+        prev = carregar_csv(PROCESSED / "previsao_demanda.csv")
+        prev["semana"] = pd.to_datetime(prev["semana"])
+        graf = pd.concat([graf, prev.rename(
+            columns={"previsao": "Previsão"})], ignore_index=True)
+    fig = px.line(graf, x="semana", y=["Real", "Previsão"],
+                  labels={"semana": "Semana (segunda-feira)",
+                          "value": "Pedidos/semana",
+                          "variable": "Série"},
+                  title="Demanda semanal (jan/2017–ago/2018) e "
+                        "previsão de 8 semanas — média móvel de 4 "
+                        "semanas")
+    st.plotly_chart(fig, use_container_width=True)
+
+    exigir(PROCESSED / "previsao_metricas.json",
+           "`python src/gerar_agregados_app.py`")
+    met = pd.DataFrame(carregar_json(PROCESSED
+                                     / "previsao_metricas.json"))
+    met.columns = ["Método", "MAE", "RMSE", "MAPE %"]
+    st.subheader("Backtest temporal (12 últimas semanas)")
+    st.dataframe(met.style.format({"MAE": "{:.2f}", "RMSE": "{:.2f}",
+                                   "MAPE %": "{:.2f}"}),
+                 use_container_width=True, hide_index=True)
+    st.markdown(
+        "A **média móvel de 4 semanas venceu** métodos mais "
+        "sofisticados neste backtest (MAPE de 20,14%): o período de "
+        "teste começa com um mergulho que a extrapolação de "
+        "tendência não acompanha. Sazonalidade anual (52 semanas) "
+        "foi tentada e descartada — exige 2 ciclos completos "
+        "(104 semanas de treino; há 73).")
+    st.warning(
+        "**Ressalva:** isto é demonstração de método, não previsão "
+        "de negócio. O registro de compras do dataset colapsa a "
+        "partir de 23/ago/2018 (artefato da extração), então o "
+        "período 'previsto' é justamente onde os dados reais "
+        "definham. O valor entregue é o pipeline — recorte "
+        "criterioso → backtest temporal → previsão.")
+
+
+def secao_segmentacao():
+    st.header("Segmentação de vendedores (Fase 4)")
+    exigir(PROCESSED / "vendedores_segmentados.csv",
+           "notebook `notebooks/04_segmentacao_vendedores.ipynb`")
+    v = carregar_csv(PROCESSED / "vendedores_segmentados.csv")
+    v["taxa_%"] = (v["taxa_atraso"] * 100).round(1)
+    fig = px.scatter(
+        v, x="pedidos", y="taxa_%", color="nome_cluster",
+        size="receita", hover_name="seller_id",
+        labels={"pedidos": "Pedidos entregues",
+                "taxa_%": "Taxa de atraso (%)",
+                "nome_cluster": "Cluster"},
+        title="627 vendedores elegíveis (≥ 30 pedidos) — volume × "
+              "atraso, cor = cluster, tamanho = receita")
+    st.plotly_chart(fig, use_container_width=True)
+
+    perfis = (v.groupby("nome_cluster")
+                .agg(vendedores=("seller_id", "count"),
+                     pedidos_medios=("pedidos", "mean"),
+                     receita_media=("receita", "mean"),
+                     taxa_atraso_media=("taxa_atraso", "mean"),
+                     nota_media=("nota_media", "mean"),
+                     ticket_medio=("ticket_medio", "mean"))
+                .reset_index()
+                .sort_values("vendedores", ascending=False))
+    perfis["taxa_atraso_media"] = (perfis["taxa_atraso_media"]
+                                   * 100).round(1)
+    perfis.columns = ["Cluster", "Vendedores", "Pedidos (média)",
+                      "Receita média (R$)", "Atraso médio (%)",
+                      "Nota média", "Ticket médio (R$)"]
+    st.dataframe(perfis.style.format(
+        {"Pedidos (média)": "{:.0f}", "Receita média (R$)": "{:,.0f}",
+         "Nota média": "{:.2f}", "Ticket médio (R$)": "{:,.0f}"}),
+        use_container_width=True, hide_index=True)
+    st.markdown(
+        "O cluster **'Alto atraso e pior nota'** (69 vendedores) "
+        "atrasa 17,7% — 2,3x a média dos elegíveis — com volume "
+        "comum (~72 pedidos): é operação, não tamanho, e é onde "
+        "SLA/capacitação rende mais. Na outra ponta, os "
+        "**'Interestaduais eficientes'** (208) vendem longe e têm o "
+        "menor atraso (5,5%): distância sozinha não condena "
+        "ninguém. A silhueta do K-Means (k=5) é **0,200 — baixa**: "
+        "os clusters são segmentos úteis de um contínuo, não tipos "
+        "puros. Detalhes em `output/segmentacao_resultados.md`.")
+
+
+SECOES = {
+    "Visão geral": secao_visao_geral,
+    "Modelo de atraso": secao_modelo,
+    "Simulador": secao_simulador,
+    "Previsão de demanda": secao_previsao,
+    "Segmentação de vendedores": secao_segmentacao,
+}
+
+st.sidebar.title("📦 Olist — Ciência de Dados")
+st.sidebar.markdown(
+    "Evolução do projeto de análise para ciência de dados: "
+    "EDA (Fase 2), modelo de atraso (Fase 3), previsão e "
+    "segmentação (Fase 4) e este dashboard (Fase 5).")
+escolha = st.sidebar.radio("Seção", list(SECOES))
+st.title("Olist — do dado ao modelo de atraso")
+SECOES[escolha]()

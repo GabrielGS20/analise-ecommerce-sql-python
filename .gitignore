@@ -8,6 +8,15 @@ data/*.csv
 data/processed/*
 # Excecao: a segmentacao da Fase 4 e um artefato pequeno e versionado
 !data/processed/vendedores_segmentados.csv
+# Excecao: os agregados leves da Fase 5 (o app Streamlit le estes
+# arquivos versionados em vez do banco/features completos)
+!data/processed/agregados_kpis.json
+!data/processed/atraso_por_estado.csv
+!data/processed/atraso_por_distancia.csv
+!data/processed/demanda_semanal.csv
+!data/processed/previsao_demanda.csv
+!data/processed/previsao_metricas.json
+!data/processed/simulador_defaults.json
 
 # Ambiente virtual e caches do Python
 venv/

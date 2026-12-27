@@ -1,0 +1,26 @@
+[
+  {
+    "metodo": "Média móvel 4s (recursiva)",
+    "mae": 286.32,
+    "rmse": 345.31,
+    "mape_pct": 20.14
+  },
+  {
+    "metodo": "Holt-Winters (tendência)",
+    "mae": 369.8,
+    "rmse": 440.07,
+    "mape_pct": 22.15
+  },
+  {
+    "metodo": "Holt-Winters (tendência amortecida)",
+    "mae": 429.18,
+    "rmse": 514.8,
+    "mape_pct": 25.38
+  },
+  {
+    "metodo": "Ingênua (último valor)",
+    "mae": 573.92,
+    "rmse": 659.38,
+    "mape_pct": 34.49
+  }
+]

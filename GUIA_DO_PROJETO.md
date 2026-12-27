@@ -335,3 +335,82 @@ Os pontos que um entrevistador técnico vai sondar:
   (CEPs sem geo da Fase 1) teve a feature imputada pela
   mediana dos elegíveis, registrado. E a nota entra como
   **retrato** do cluster, não como causa de nada.
+
+## 13. Fase 5: o que você precisa saber defender
+
+A Fase 5 é o dashboard Streamlit (`app/streamlit_app.py`) com
+o simulador do modelo. É a fase em que o projeto vira produto
+— e em que aparecem as perguntas de engenharia, não mais só de
+análise:
+
+- **Por que o simulador carrega o artefato em vez de
+  retreinar?** Porque é assim que modelo vai para produção: o
+  treino é um processo offline, caro e com seed/dados
+  congelados; a aplicação só desserializa o Pipeline
+  (`models/modelo_atraso.joblib`) e chama `predict_proba`.
+  Retreinar a cada clique seria lento, não reproduzível e
+  misturaria treino com inferência. O artefato carregado aqui
+  reproduz exatamente as métricas da Fase 3 no teste de 2018
+  (ROC-AUC 0,670, PR-AUC 0,172) — é o mesmo modelo, não um
+  primo dele.
+- **O percentual do simulador é a probabilidade de atrasar?**
+  Não — e saber dizer isso é o ponto alto da defesa. O
+  HistGradientBoosting foi treinado com **pesos balanceados**
+  (a classe positiva é só ~8%), o que desloca os escores para
+  cima: o pedido típico (medianas do treino) marca 19,7%,
+  embora a taxa real de atraso seja 8,11%. O escore é um
+  **ranking de risco relativo**, não probabilidade calibrada.
+  A tradução honesta é a **faixa de risco**, ancorada na taxa
+  real observada no teste de 2018 para cada faixa de escore:
+  baixo (≤ 0,20) → 3,7% atrasaram de fato; moderado
+  (0,20–0,50) → 8,3%; alto (> 0,50) → 16,6%. Se um
+  entrevistador perguntar "como você calibraria?", a resposta
+  é: `CalibratedClassifierCV` (Platt/isotônica) ajustado num
+  conjunto de calibração posterior ao treino — registrado
+  como evolução, não fingido como feito.
+- **Como as faixas foram definidas?** Limiares redondos sobre
+  o escore (0,20 e 0,50), validados pela taxa empírica do
+  teste: cada faixa tem uma taxa real distinta e monotônica
+  (3,7% → 8,3% → 16,6%), que é o que uma faixa de risco
+  precisa entregar. Faixa sem taxa observada atrás é só
+  nome bonito.
+- **Por que os defaults do formulário são as medianas do
+  treino?** Porque o ponto de partida honesto de um simulador
+  é o pedido típico (o "caso base"), não um pedido inventado
+  para o modelo brilhar. Daí o usuário mexe numa variável por
+  vez e vê o efeito — que é o uso real da ferramenta
+  (comparar cenários: prazo curto × folgado, perto × longe).
+  Cenários de referência: típico 19,7%; fácil (SP, mesmo
+  estado, 30 dias, 100 km) 18,0%; difícil (AL, interestadual,
+  7 dias, 2.500 km) 79,6%.
+- **E o problema de versão do scikit-learn?** O achado de
+  engenharia da fase: o artefato foi serializado com o
+  **sklearn 1.5.2** (a versão fica gravada no pickle,
+  `_sklearn_version`), e as versões 1.6+ removeram a classe
+  interna `_RemainderColsList` do `ColumnTransformer` — o
+  `joblib.load` quebra com `AttributeError`. Ou seja: **sem
+  pin de versão, o modelo salvo não abre no ambiente de
+  amanhã**. A correção foi fixar `scikit-learn==1.5.2` no
+  `requirements.txt`, com o motivo comentado. A lição geral,
+  que vale para qualquer projeto com artefato serializado:
+  modelo sem a versão das dependências que o geraram não é
+  reproduzível — pickle/joblib não é formato de intercâmbio
+  estável entre versões (para isso existiria ONNX/PMML, ao
+  custo de não serializar o pré-processamento junto).
+- **Por que o app lê CSVs agregados em vez do banco?** O
+  banco tem ~114 MB e a `features_pedido` completa não é
+  versionada; o app lê agregados leves e versionados em
+  `data/processed/` (gerados por
+  `src/gerar_agregados_app.py` a partir das fontes de cada
+  fase) e o JSON de métricas da Fase 3. Nenhum número de
+  resultado é digitado na mão no código do app — se um
+  artefato falta, a seção avisa o que rodar para gerá-lo, em
+  vez de mostrar traceback.
+- **Limitações assumidas:** o app é local (não há deploy
+  público nesta fase; o Streamlit Community Cloud exigiria
+  subir banco/features ou uma versão só com os agregados e o
+  modelo); o simulador usa as definições da Fase 1 para as
+  derivadas (`frete_sobre_preco`, `preco_medio_item`) em vez
+  de pedir campos redundantes; e a previsão exibida herda a
+  ressalva da Fase 4 — o registro de compras colapsa em
+  ago/2018, então é demonstração de método.

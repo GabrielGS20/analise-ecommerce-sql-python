@@ -2,6 +2,14 @@ pandas>=2.0
 plotly>=5.15
 matplotlib>=3.6
 scipy>=1.11
-scikit-learn>=1.3
+# PIN DELIBERADO (Fase 5): o artefato models/modelo_atraso.joblib
+# foi serializado com o scikit-learn 1.5.2. Versões mais novas
+# (1.6+/1.7+) removeram a classe interna _RemainderColsList do
+# ColumnTransformer e NÃO conseguem desserializar o Pipeline —
+# quem instala o projeto sem este pin recebe um sklearn que não
+# abre o modelo. Ao retreinar o modelo com um sklearn mais novo,
+# atualize este pin para a versão que o serializou.
+scikit-learn==1.5.2
 joblib>=1.3
 statsmodels>=0.14
+streamlit>=1.37

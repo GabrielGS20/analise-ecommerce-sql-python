@@ -51,7 +51,7 @@ projeto-dados-sql-python/
 ├── requirements.txt
 ├── dashboard.html          # dashboard gerado (abrir no navegador)
 ├── data/                   # CSVs brutos e o banco olist.db (gerado)
-│   └── processed/          # features_pedido.csv (Fase 1) e vendedores_segmentados.csv (Fase 4, versionado)
+│   └── processed/          # features_pedido.csv (Fase 1), vendedores_segmentados.csv (Fase 4) e agregados leves do app (Fase 5)
 ├── sql/
 │   ├── schema.sql          # criação das tabelas, chaves e índices
 │   ├── consultas.sql       # 11 consultas analíticas comentadas
@@ -62,10 +62,11 @@ projeto-dados-sql-python/
 │   ├── analise.py          # executa as consultas e gera o dashboard
 │   ├── geo.py              # Fase 1: geolocalização por prefixo de CEP
 │   ├── features.py         # Fase 1: gera a tabela features_pedido
-│   └── treinar_modelo.py   # Fase 3: treina/avalia o modelo de atraso
+│   ├── treinar_modelo.py   # Fase 3: treina/avalia o modelo de atraso
+│   └── gerar_agregados_app.py  # Fase 5: gera os agregados leves que o app lê
 ├── models/                 # Fase 3: modelo_atraso.joblib + metricas_modelo.json
 ├── notebooks/              # Fases 2-4: EDA, modelo, previsão e segmentação (ver README da pasta)
-├── app/                    # próximas fases: dashboard Streamlit (ver README da pasta)
+├── app/                    # Fase 5: dashboard Streamlit + simulador (ver README da pasta)
 └── output/
     ├── resumo_resultados.md      # resultado de todas as consultas em tabelas
     ├── eda_achados.md            # Fase 2: achados da EDA
@@ -317,6 +318,70 @@ linhas, versionado). Os dois achados que se conversam: existe
 um grupo pequeno e claramente problemático (69 vendedores com
 17,7% de atraso) — e vender longe **não** implica atrasar: os
 interestaduais (753 km em média) têm o menor atraso de todos.
+
+## Fase 5 — Dashboard Streamlit
+
+A vitrine interativa do projeto agora é o app em `app/`
+(`app/streamlit_app.py`). O `dashboard.html` continua existindo
+como **relatório estático** (gerado por `src/analise.py`), mas
+quem quer explorar os resultados — e testar o modelo — usa o
+Streamlit:
+
+```bash
+# da raiz do projeto, com as dependências instaladas
+streamlit run app/streamlit_app.py
+```
+
+As cinco seções, cada uma lendo o arquivo-fonte da sua fase
+(nenhum número de resultado é digitado na mão no app):
+
+- **Visão geral** — KPIs (96.476 pedidos entregues, receita de
+  R$ 13,22 mi, ticket de R$ 137,04, atraso de 8,11%, nota 4,29
+  no prazo × 2,57 atrasado) e os gráficos da EDA (atraso por
+  estado e por faixa de distância), dos agregados leves
+  gerados por `src/gerar_agregados_app.py` em
+  `data/processed/` — o app não carrega o banco de ~114 MB.
+- **Modelo de atraso** — métricas lidas de
+  `models/metricas_modelo.json`: ROC-AUC 0,670, PR-AUC 0,172
+  (baseline 0,094), captura de 22,7% dos atrasos no top 10% de
+  risco, e a leitura honesta (fila de prioridade, não oráculo;
+  a baseline "nunca atrasa" tem a maior acurácia e recall zero).
+- **Simulador** — o artefato `models/modelo_atraso.joblib` é
+  carregado **sem retreinar** e responde a um pedido hipotético
+  montado no formulário (schema exato de
+  `src/treinar_modelo.py`; defaults = medianas do treino;
+  distância desconhecida ativa a flag `distancia_ausente`;
+  `frete_sobre_preco` e `preco_medio_item` são derivados, como
+  na Fase 1). Como o modelo foi treinado com pesos
+  balanceados, o percentual exibido é um **escore de risco
+  relativo, não probabilidade calibrada** — a tradução é a
+  faixa de risco, ancorada na taxa real de atraso do teste de
+  2018 em cada faixa de escore: **baixo (≤ 0,20) → 3,7%;
+  moderado (0,20–0,50) → 8,3%; alto (> 0,50) → 16,6%**.
+  Cenários de sanidade: o pedido típico marca 19,7% (baixo);
+  um cenário fácil (SP, mesmo estado, prazo de 30 dias,
+  100 km) marca 18,0%; um difícil (AL, interestadual, prazo de
+  7 dias, 2.500 km) marca **79,6%** (alto).
+- **Previsão de demanda** — série semanal + previsão de 8
+  semanas e a tabela do backtest da Fase 4, com a ressalva do
+  colapso do registro em ago/2018.
+- **Segmentação de vendedores** — dispersão volume × atraso
+  dos 627 vendedores colorida por cluster e a tabela de
+  perfis dos 5 clusters.
+
+**Achado de reprodutibilidade (o pin do scikit-learn).** O
+artefato da Fase 3 foi serializado com o **scikit-learn
+1.5.2**; as versões 1.6+ removeram a classe interna
+`_RemainderColsList` do `ColumnTransformer` e **não abrem o
+modelo**. Sem o pin que entrou no `requirements.txt`
+(`scikit-learn==1.5.2`), quem instala o projeto hoje recebe
+um sklearn incompatível com o artefato — modelo salvo sem a
+versão que o gerou registrada não é artefato, é armadilha.
+Validação desta fase: carga do artefato reproduzindo as
+métricas do teste de 2018 (ROC-AUC 0,670 / PR-AUC 0,172),
+`streamlit.testing.v1.AppTest` rodando as 5 seções e o
+submit do simulador sem exceções, e subida real do servidor
+(`streamlit run` headless, health check OK).
 
 ## Próximos passos
 

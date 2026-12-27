@@ -1,0 +1,10 @@
+{
+  "pedidos_entregues": 96476,
+  "atrasos": 7827,
+  "taxa_atraso": 0.08112898544715784,
+  "receita_itens": 13220895.110000003,
+  "ticket_medio": 137.03817643766328,
+  "nota_no_prazo": 4.293859450140641,
+  "nota_atrasado": 2.5653876272513703,
+  "pedidos_avaliados": 95830
+}

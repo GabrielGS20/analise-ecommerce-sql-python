@@ -22,6 +22,7 @@ data/processed/*
 venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # Sistema operacional / editores
 .DS_Store

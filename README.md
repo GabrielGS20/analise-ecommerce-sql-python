@@ -1,5 +1,7 @@
 # Análise de E-commerce Brasileiro com SQL + Python
 
+[![CI](https://github.com/GabrielGS20/analise-ecommerce-sql-python/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielGS20/analise-ecommerce-sql-python/actions/workflows/ci.yml)
+
 Projeto de portfólio de análise de dados ponta a ponta: carga de dados reais de
 e-commerce brasileiro para um banco **SQLite**, **11 consultas analíticas em SQL**
 e um **dashboard interativo em HTML** gerado com Python (Pandas + Plotly).
@@ -382,6 +384,108 @@ métricas do teste de 2018 (ROC-AUC 0,670 / PR-AUC 0,172),
 `streamlit.testing.v1.AppTest` rodando as 5 seções e o
 submit do simulador sem exceções, e subida real do servidor
 (`streamlit run` headless, health check OK).
+
+## Fase 6 — Testes e CI
+
+O projeto ganhou uma suíte de testes automatizados (`tests/`,
+pytest) e integração contínua (GitHub Actions, workflow
+`.github/workflows/ci.yml`): a cada push ou pull request para a
+`main`, o CI instala as dependências e roda a suíte inteira.
+
+```bash
+# da raiz do projeto, com as dependências instaladas
+pip install pytest
+python -m pytest
+```
+
+A suíte é **hermética por desenho**: roda sem o banco de
+~114 MB e sem os CSVs brutos do Kaggle (nenhum dos dois é
+versionado), com fixtures sintéticas pequenas criadas pelos
+próprios testes. São 34 testes:
+
+- **Geolocalização** — haversine contra valores conhecidos
+  (1° de latitude no equador, SP–RJ) e a agregação por prefixo
+  de CEP usando a mediana (um outlier grosseiro no CSV
+  sintético não pode arrastar o centro do CEP).
+- **Regressão do bug do CEP (Fase 1)** — a normalização que
+  garante o zero à esquerda (`9790` → `09790`) tem testes
+  dedicados: sem ela, metade dos pedidos ficava sem distância.
+  Há também um teste de ponta a ponta de
+  `features.montar_features` sobre um SQLite temporário com 2
+  pedidos montados à mão — incluindo o cliente com o CEP
+  gravado sem zero no banco — conferindo agregados, derivadas
+  (`frete_sobre_preco`, `preco_medio_item`), imputação e a
+  distância calculada.
+- **Regras do modelo** — distância > 4.500 km vira ausente e
+  ativa a flag `distancia_ausente`; exatamente 4.500 km é
+  distância válida (a regra é estrita); a divisão temporal
+  treino ≤ 2017 / teste 2018 se mantém.
+- **Artefato do modelo** — o `modelo_atraso.joblib` é carregado
+  e exercitado pela mesma função que o simulador usa: os
+  escores ficam em (0, 1) e a ordenação é a que a EDA mostrou
+  (pedido difícil — AL, interestadual, prazo de 7 dias,
+  2.500 km — com escore maior que o fácil — SP, mesmo estado,
+  prazo de 30 dias, 100 km; faixas "alto" × "baixo"). Os testes
+  **não fixam valores exatos** de escore: fixam o contrato
+  (schema, intervalo, ordenação), para um retreino legítimo não
+  quebrar a suíte à toa. A checagem anti-vazamento da Fase 3 e a
+  igualdade entre o schema do simulador e o do treino também
+  viraram testes.
+- **Dados locais (pulados no CI)** — quando o banco e a
+  `features_pedido.csv` existem na máquina, 2 testes conferem
+  os números de referência das fases (96.476 pedidos, 7.827
+  atrasos, 19.015 prefixos na geo). No CI eles são pulados
+  (`skipif`), não falham.
+
+**O que a suíte NÃO cobre:** os notebooks (a validação deles é
+a execução registrada em cada fase), a interface do Streamlit
+além do AppTest da Fase 5, e o desempenho do modelo em dados
+novos — métrica de modelo se acompanha no relatório da Fase 3,
+não em teste unitário.
+
+A fase também padronizou o **logging** dos scripts de `src/`
+(`logging` do Python, um logger por módulo, com timestamp e
+nível, no lugar dos `print()` de progresso — o comportamento
+dos scripts não mudou) e ligou o **Dependabot**
+(`.github/dependabot.yml`, pip, semanal): atualizações de
+dependência chegam como pull requests e passam pelo CI antes
+de qualquer merge — é a mitigação direta do problema de
+reprodutibilidade da Fase 5, em que um scikit-learn novo
+quebrou a leitura do modelo salvo.
+
+## Limitações
+
+Registro consolidado e honesto do que este projeto é — e do que
+ele não é:
+
+- **Dados de 2016–2018.** O dataset da Olist é um retrato
+  daquele período (e o registro de compras colapsa a partir de
+  23/ago/2018, o que limita a série de demanda utilizável a 85
+  semanas). Conclusões e o modelo valem para esse recorte; nada
+  aqui é uma afirmação sobre o e-commerce brasileiro de hoje.
+- **O modelo é um ranking de risco, não um oráculo.** ROC-AUC
+  de 0,670 e PR-AUC de 0,172 (baseline 0,094): útil para
+  priorizar os pedidos com mais chance de atrasar (o top 10%
+  de risco concentra 22,7% dos atrasos reais), insuficiente
+  para cravar o destino de um pedido individual. Nenhuma
+  variável isolada explica o atraso — é o que os dados mostram.
+- **O escore do modelo não é probabilidade calibrada.** O
+  treino usou pesos balanceados, o que desloca os escores para
+  cima (o pedido típico marca 19,7%, contra uma taxa real de
+  8,11%). O app traduz o escore em faixas ancoradas na taxa
+  real observada em 2018; calibrar de verdade (ex.:
+  `CalibratedClassifierCV`) é evolução registrada, não algo
+  fingido como feito.
+- **O artefato depende de versão.** O modelo salvo só abre com
+  o scikit-learn 1.5.2 (pin no `requirements.txt`); quem
+  retreinar com outra versão precisa atualizar o pin junto.
+- **App local.** O dashboard Streamlit roda localmente; não há
+  deploy público. Uma versão pública leria só os agregados
+  versionados e o modelo, sem o banco.
+- **Segmentação de vendedores é descritiva.** O K-Means da
+  Fase 4 teve silhueta de 0,200 (baixa): os 5 perfis são
+  segmentos de um contínuo, úteis para conversa de negócio,
+  não "tipos puros" de vendedor.
 
 ## Próximos passos
 

@@ -1,0 +1,12 @@
+# Dependabot: abre PRs de atualização das dependências pip.
+# Cada PR roda a suíte de testes no CI antes de qualquer merge —
+# é a mitigação do problema da Fase 5 (uma dependência nova, o
+# scikit-learn 1.6+, quebrou a leitura do modelo salvo): aqui,
+# quem quebra a compatibilidade aparece como PR com teste
+# vermelho, não como surpresa na máquina de quem clona o projeto.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"

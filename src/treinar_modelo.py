@@ -38,6 +38,7 @@ Saídas:
 """
 
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -70,6 +71,8 @@ DIR_MODELOS = RAIZ / "models"
 ARQ_JOBLIB = DIR_MODELOS / "modelo_atraso.joblib"
 ARQ_METRICAS = DIR_MODELOS / "metricas_modelo.json"
 ARQ_RELATORIO = RAIZ / "output" / "modelo_resultados.md"
+
+logger = logging.getLogger(__name__)
 
 ALVO = "atrasado"
 DIST_MAX_KM = 4500.0  # acima disso é erro de coordenada, não distância real
@@ -427,14 +430,19 @@ def main():
     )
     gerar_relatorio(resultados, melhor_nome, matriz, importancia, treino, teste)
 
-    print(f"Treino: {len(treino):,} ({int(treino[ALVO].sum()):,} positivos) | "
-          f"Teste: {len(teste):,} ({int(teste[ALVO].sum()):,} positivos)")
+    logger.info(f"Treino: {len(treino):,} ({int(treino[ALVO].sum()):,} "
+                f"positivos) | Teste: {len(teste):,} "
+                f"({int(teste[ALVO].sum()):,} positivos)")
     for r in resultados:
-        print(f"{r['modelo']:>28}: ROC-AUC={r['roc_auc']:.3f} "
-              f"PR-AUC={r['pr_auc']:.3f} recall={r['recall_0.5']:.3f} "
-              f"top10={r['captura_top10']:.1%} top20={r['captura_top20']:.1%}")
-    print(f"Melhor modelo: {melhor_nome} -> {ARQ_JOBLIB}")
+        logger.info(f"{r['modelo']:>28}: ROC-AUC={r['roc_auc']:.3f} "
+                    f"PR-AUC={r['pr_auc']:.3f} recall={r['recall_0.5']:.3f} "
+                    f"top10={r['captura_top10']:.1%} "
+                    f"top20={r['captura_top20']:.1%}")
+    logger.info(f"Melhor modelo: {melhor_nome} -> {ARQ_JOBLIB}")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     main()

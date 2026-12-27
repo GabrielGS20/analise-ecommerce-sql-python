@@ -31,6 +31,7 @@ Uso:
 """
 
 import json
+import logging
 import re
 import sys
 from pathlib import Path
@@ -55,6 +56,8 @@ FEATURES_NUMERICAS = [
 FEATURES_CATEGORICAS = ["estado_cliente", "categoria_principal",
                         "pagamento_principal"]
 FEATURES = FEATURES_NUMERICAS + FEATURES_CATEGORICAS
+
+logger = logging.getLogger(__name__)
 
 
 def carregar_features(con):
@@ -227,16 +230,20 @@ def main():
     gerar_metricas_previsao()
     defaults = gerar_defaults_simulador(f)
 
-    print(f"KPIs: {kpis['pedidos_entregues']} pedidos, "
-          f"atraso {kpis['taxa_atraso']:.2%}, "
-          f"nota {kpis['nota_no_prazo']:.2f} x {kpis['nota_atrasado']:.2f}")
-    print(f"Demanda: {len(serie)} semanas, previsão média "
-          f"{prev['previsao'].mean():.0f}/semana")
-    print("Faixas de risco (taxa real no teste 2018): "
-          + ", ".join(f"{x['faixa']}={x['taxa_real_teste_2018']:.1%}"
-                      for x in defaults["faixas_risco"]))
-    print("Agregados gerados em data/processed/")
+    logger.info(f"KPIs: {kpis['pedidos_entregues']} pedidos, "
+                f"atraso {kpis['taxa_atraso']:.2%}, "
+                f"nota {kpis['nota_no_prazo']:.2f} x "
+                f"{kpis['nota_atrasado']:.2f}")
+    logger.info(f"Demanda: {len(serie)} semanas, previsão média "
+                f"{prev['previsao'].mean():.0f}/semana")
+    logger.info("Faixas de risco (taxa real no teste 2018): "
+                + ", ".join(f"{x['faixa']}={x['taxa_real_teste_2018']:.1%}"
+                            for x in defaults["faixas_risco"]))
+    logger.info("Agregados gerados em data/processed/")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     main()

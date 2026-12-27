@@ -9,6 +9,7 @@ autocontido) na raiz do projeto.
 Uso:  python src/analise.py   (rode src/etl.py antes)
 """
 
+import logging
 import re
 import sqlite3
 from pathlib import Path
@@ -24,6 +25,8 @@ from db import DB_PATH, conectar
 CONSULTAS_PATH = BASE_DIR / "sql" / "consultas.sql"
 OUTPUT_DIR = BASE_DIR / "output"
 DASHBOARD_PATH = BASE_DIR / "dashboard.html"
+
+logger = logging.getLogger(__name__)
 
 COR_PRINCIPAL = "#1f6f54"   # verde escuro
 COR_DESTAQUE = "#e8a33d"    # laranja
@@ -257,23 +260,26 @@ def main() -> None:
             "Banco nao encontrado. Rode antes: python src/etl.py")
 
     consultas = ler_consultas()
-    print(f"{len(consultas)} consultas encontradas em consultas.sql")
+    logger.info(f"{len(consultas)} consultas encontradas em consultas.sql")
 
     conexao = conectar()
     resultados: dict[str, pd.DataFrame] = {}
     for qid, (titulo, sql) in consultas.items():
         df = executar(conexao, sql)
         resultados[qid] = df
-        print(f"{qid} {titulo:<55} {len(df):>3} linhas")
+        logger.info(f"{qid} {titulo:<55} {len(df):>3} linhas")
     conexao.close()
 
     salvar_resumo(resultados, consultas)
     html = montar_dashboard(resultados, consultas)
     DASHBOARD_PATH.write_text(html, encoding="utf-8")
     tamanho_mb = DASHBOARD_PATH.stat().st_size / 1_000_000
-    print(f"\nDashboard gerado: {DASHBOARD_PATH} ({tamanho_mb:.1f} MB)")
-    print(f"Resumo gerado:    {OUTPUT_DIR / 'resumo_resultados.md'}")
+    logger.info(f"Dashboard gerado: {DASHBOARD_PATH} ({tamanho_mb:.1f} MB)")
+    logger.info(f"Resumo gerado:    {OUTPUT_DIR / 'resumo_resultados.md'}")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     main()

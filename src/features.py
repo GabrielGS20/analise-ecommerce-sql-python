@@ -77,6 +77,8 @@ dependencia nova - pyarrow/parquet seria alternativa futura).
 Uso:  python src/features.py   (rode src/etl.py antes)
 """
 
+import logging
+
 import numpy as np
 import pandas as pd
 
@@ -85,6 +87,8 @@ import geo as geo_mod
 
 PROCESSADO_DIR = DATA_DIR / "processed"
 SAIDA_CSV = PROCESSADO_DIR / "features_pedido.csv"
+
+logger = logging.getLogger(__name__)
 
 # ------------------------------------------------------------------
 # Consultas SQL (uma agregacao por vez; merges em pandas)
@@ -259,8 +263,8 @@ def montar_features(conexao) -> pd.DataFrame:
     mediana_aprov = df["tempo_aprovacao_horas"].median()
     qtd_imputados = int(df["tempo_aprovacao_horas"].isna().sum())
     df["tempo_aprovacao_horas"] = df["tempo_aprovacao_horas"].fillna(mediana_aprov)
-    print(f"tempo_aprovacao_horas: {qtd_imputados} nulos imputados "
-          f"com a mediana ({mediana_aprov:.2f} h)")
+    logger.info(f"tempo_aprovacao_horas: {qtd_imputados} nulos imputados "
+                f"com a mediana ({mediana_aprov:.2f} h)")
 
     # --- Derivadas ----------------------------------------------------
     df["frete_sobre_preco"] = (df["frete_total"] / df["valor_total"]).round(4)
@@ -287,7 +291,8 @@ def main() -> None:
         "SELECT COUNT(*) FROM sqlite_master "
         "WHERE type='table' AND name='geo_prefixo'").fetchone()[0]
     if not existe_geo:
-        print("Tabela geo_prefixo nao encontrada; gerando a partir do CSV...")
+        logger.info("Tabela geo_prefixo nao encontrada; "
+                    "gerando a partir do CSV...")
         geo_mod.carregar_geo(conexao)
 
     df = montar_features(conexao)
@@ -302,14 +307,18 @@ def main() -> None:
     df.to_csv(SAIDA_CSV, index=False)
     conexao.close()
 
-    print(f"\nfeatures_pedido: {len(df):,} linhas x {len(df.columns)} colunas")
-    print(f"Positivos (atrasado=1): {int(df['atrasado'].sum()):,} "
-          f"({df['atrasado'].mean() * 100:.1f}%)")
+    logger.info(f"features_pedido: {len(df):,} linhas x "
+                f"{len(df.columns)} colunas")
+    logger.info(f"Positivos (atrasado=1): {int(df['atrasado'].sum()):,} "
+                f"({df['atrasado'].mean() * 100:.1f}%)")
     sem_dist = int(df["distancia_km_media"].isna().sum())
-    print(f"Sem distancia (CEP fora da geo): {sem_dist:,} pedidos "
-          f"({sem_dist / len(df) * 100:.2f}%)")
-    print(f"Tabela salva no banco e CSV em: {SAIDA_CSV}")
+    logger.info(f"Sem distancia (CEP fora da geo): {sem_dist:,} pedidos "
+                f"({sem_dist / len(df) * 100:.2f}%)")
+    logger.info(f"Tabela salva no banco e CSV em: {SAIDA_CSV}")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     main()

@@ -414,3 +414,63 @@ análise:
   de pedir campos redundantes; e a previsão exibida herda a
   ressalva da Fase 4 — o registro de compras colapsa em
   ago/2018, então é demonstração de método.
+
+## 14. Fase 6: o que você precisa saber defender
+
+- **Por que testes herméticos, com fixtures sintéticas?** O
+  banco tem ~114 MB e os CSVs brutos vêm do Kaggle — nenhum
+  dos dois é versionado, então um teste que dependesse deles
+  só rodaria na minha máquina. A suíte monta o que precisa:
+  DataFrames de 3 linhas, um CSV de geolocalização de 4 linhas
+  e um SQLite temporário com 2 pedidos cujos resultados eu
+  calculei à mão. Consequência prática: o mesmo teste roda
+  igual no meu computador e no servidor do GitHub Actions —
+  que é a definição de um CI que merece confiança. Os 2 testes
+  que conferem os números reais das fases (96.476 pedidos,
+  7.827 atrasos) existem, mas com `skipif`: rodam localmente
+  e são pulados no CI, em vez de fingir cobertura ou quebrar
+  o pipeline.
+- **O que é o teste de regressão do CEP?** Teste de regressão
+  guarda um bug que já aconteceu para ele nunca voltar
+  silenciosamente. O bug da Fase 1: o pandas lia o prefixo
+  `09790` como número `9790`, a junção com a geo falhava e
+  50,6% dos pedidos ficavam sem distância. Hoje há testes
+  dedicados da normalização (`9790` → `09790`, inteiro, float
+  e texto) e um teste de ponta a ponta com o CEP gravado sem
+  zero no banco temporário. Se alguém "limpar" a normalização
+  achando que é frescura, a suíte quebra na hora — esse é
+  exatamente o trabalho dela.
+- **Por que os testes do modelo não fixam o valor do escore?**
+  Porque o contrato do modelo não é "o pedido difícil marca
+  79,6%"; é "o pedido difícil marca MAIS que o fácil, os
+  escores ficam entre 0 e 1 e a entrada tem o schema exato do
+  treino". Fixar o número amarraria o teste a um artefato
+  específico e ele quebraria em qualquer retreino legítimo —
+  viraria ruído, e teste que quebra à toa é teste que a gente
+  aprende a ignorar. O que não pode mudar sem querer é a
+  ordenação e o schema; é isso que está travado.
+- **Por que o CI fixa o Python em 3.12?** Pelo mesmo motivo do
+  pin do scikit-learn (Fase 5): reprodutibilidade é uma cadeia
+  — a versão do Python limita quais versões de biblioteca
+  existem, e o artefato foi serializado num ambiente concreto
+  (Python 3.12 + scikit-learn 1.5.2). O workflow roda a suíte
+  a cada push e pull request justamente para uma mudança de
+  ambiente ou de código quebrar no CI, com log, e não na
+  máquina de quem clonou o projeto.
+- **O que o Dependabot faz aqui — e qual risco ele mitiga?**
+  Ele abre pull requests semanais propondo atualizar as
+  dependências do `requirements.txt`. Sozinho, isso seria só
+  automação de atualização; combinado com o CI, vira um
+  detector: se um scikit-learn novo voltar a não abrir o
+  modelo, o PR dele nasce com a suíte vermelha e ninguém faz
+  merge no escuro. É a resposta estrutural para o problema da
+  Fase 5 — em vez de depender de alguém lembrar do pin, o
+  sistema avisa quando uma atualização quebra alguma coisa.
+- **E o logging?** Os scripts de `src/` trocaram os `print()` de
+  progresso pelo módulo `logging` (um logger por módulo,
+  nível INFO, formato com timestamp). Na prática: dá para
+  filtrar por nível, redirecionar para arquivo e saber QUANDO
+  cada etapa rodou — o mínimo de observabilidade que um
+  pipeline de dados precisa quando roda sem ninguém olhando.
+  O comportamento dos scripts não mudou; os testes e a
+  execução dos scripts leves depois da troca provam isso.

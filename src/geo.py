@@ -18,6 +18,7 @@ dois pontos (lat/lng), implementada so com a biblioteca padrao
 Uso:  python src/geo.py     (ou via src/etl.py, que chama este modulo)
 """
 
+import logging
 import math
 import sqlite3
 
@@ -27,6 +28,8 @@ from db import DATA_DIR, conectar
 
 GEO_CSV = DATA_DIR / "olist_geolocation_dataset.csv"
 RAIO_TERRA_KM = 6371.0
+
+logger = logging.getLogger(__name__)
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -83,9 +86,12 @@ def main() -> None:
     geo = carregar_geo(conexao)
     total = conexao.execute("SELECT COUNT(*) FROM geo_prefixo").fetchone()[0]
     conexao.close()
-    print(f"Tabela geo_prefixo: {total:,} prefixos de CEP "
-          f"(de {len(geo):,} agregados do CSV bruto)")
+    logger.info(f"Tabela geo_prefixo: {total:,} prefixos de CEP "
+                f"(de {len(geo):,} agregados do CSV bruto)")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     main()

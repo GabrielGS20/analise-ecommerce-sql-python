@@ -8,6 +8,7 @@ e grava tudo no banco data/olist.db seguindo o sql/schema.sql.
 Uso:  python src/etl.py
 """
 
+import logging
 import sqlite3
 
 import pandas as pd
@@ -16,6 +17,8 @@ import pandas as pd
 from db import BASE_DIR, DATA_DIR, DB_PATH
 
 SCHEMA_PATH = BASE_DIR / "sql" / "schema.sql"
+
+logger = logging.getLogger(__name__)
 
 
 def carregar_csv(nome: str) -> pd.DataFrame:
@@ -132,7 +135,7 @@ def main() -> None:
     for nome in ordem:
         df = tabelas[nome]
         df.to_sql(nome, conexao, if_exists="append", index=False)
-        print(f"Tabela {nome:<14} {len(df):>8,} linhas carregadas")
+        logger.info(f"Tabela {nome:<14} {len(df):>8,} linhas carregadas")
 
     conexao.commit()
 
@@ -142,14 +145,17 @@ def main() -> None:
     import geo
     if geo.GEO_CSV.exists():
         geo_df = geo.carregar_geo(conexao)
-        print(f"Tabela {'geo_prefixo':<14} {len(geo_df):>8,} linhas carregadas")
+        logger.info(f"Tabela {'geo_prefixo':<14} {len(geo_df):>8,} linhas carregadas")
     else:
-        print("Aviso: CSV de geolocalizacao nao encontrado; "
-              "tabela geo_prefixo nao criada.")
+        logger.warning("CSV de geolocalizacao nao encontrado; "
+                       "tabela geo_prefixo nao criada.")
 
     conexao.close()
-    print(f"\nBanco criado em: {DB_PATH}")
+    logger.info(f"Banco criado em: {DB_PATH}")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     main()

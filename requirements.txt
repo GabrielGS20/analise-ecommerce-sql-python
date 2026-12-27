@@ -1,7 +1,7 @@
 pandas>=2.0
 plotly>=5.15
 matplotlib>=3.6
-scipy>=1.11
+scipy>=1.18.1
 # PIN DELIBERADO (Fase 5): o artefato models/modelo_atraso.joblib
 # foi serializado com o scikit-learn 1.5.2. Versões mais novas
 # (1.6+/1.7+) removeram a classe interna _RemainderColsList do

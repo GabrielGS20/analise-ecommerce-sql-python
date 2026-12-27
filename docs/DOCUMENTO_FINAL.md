@@ -368,6 +368,17 @@ simulador sem exceções; subida real do servidor headless com health check OK
   dependência chegam como pull requests e passam pelo CI antes de qualquer
   merge. É a mitigação estrutural do bug nº 6: se um scikit-learn novo voltar
   a não abrir o modelo, o PR nasce com a suíte vermelha.
+  - *Atualização (27/12/2026):* os 5 primeiros PRs do Dependabot foram
+    mergeados, um por um e sempre com o CI verde — matplotlib >=3.11.2,
+    scipy >=1.18.1, statsmodels >=0.15.0, plotly >=7.3.0 e
+    pandas >=3.1.2. O PR do pandas (salto de versão maior, 2 → 3) passou
+    ainda por uma validação local completa antes do merge, porque a suíte
+    do CI é hermética (sem o banco real): pipeline regenerado contra o
+    banco local reproduziu exatamente as 96.476 linhas e os 7.827 atrasos
+    (8,11%) da Fase 1, o artefato carregado reproduziu as métricas das
+    Fases 3/5 (ROC-AUC 0,670; PR-AUC 0,172) e os escores do simulador
+    (18,0% no cenário fácil × 79,6% no difícil), com a suíte completa em
+    34 passed. O pin `scikit-learn==1.5.2` segue intacto.
 - **O que a suíte não cobre** (declarado no README): os notebooks (a validação
   deles é a execução registrada em cada fase), a interface do Streamlit além
   do AppTest da Fase 5, e o desempenho do modelo em dados novos.

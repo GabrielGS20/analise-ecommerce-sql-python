@@ -21,24 +21,53 @@ Gerado por `src/classificar_avaliacoes.py`. Comentários de insatisfação (nota
 | preco_frete | 0.400 | 0.400 | 0.400 | 5 |
 | outros_sem_causa | 0.646 | 0.711 | 0.593 | 54 |
 
+## Limiar de confiança: a curva que decidiu
+
+Macro-F1 dos confiantes SEMPRE na régua fixa das 6 classes (classe ausente do subconjunto entra com F1 = 0). A primeira versão deste cálculo usou a convenção padrão do sklearn — média sobre as classes PRESENTES no subconjunto — e reportou **0,642** para o limiar 0,40. Era um artefato: em 0,40, `atendimento_vendedor` some por completo dos confiantes (0 dos 16 comentários de ouro da classe atingem 0,40), então o 0,642 era média sobre 5 classes; na régua fixa, 0,40 vale **0,535**. A correção está no código (`_f1_por_classe_regua_fixa`) e travada por teste unitário.
+
+| Limiar | Cobertura (OOF) | Macro-F1 confiantes (6 classes) | Classes presentes | Incerto no universo |
+|---|---|---|---|---|
+| sem limiar | 100.0% | 0.577 | 6 | 0.0% |
+| 0.25 | 94.7% | 0.623 | 6 | 4.5% |
+| 0.30 ← **escolhido** | 77.5% | 0.627 | 6 | 17.5% |
+| 0.35 | 60.6% | 0.614 | 6 | 33.1% |
+| 0.40 | 47.5% | 0.535 | 5 | 47.6% |
+| 0.45 | 35.0% | 0.528 | 5 | 59.0% |
+| 0.50 | 24.7% | 0.486 | 4 | 68.6% |
+
+O limiar escolhido é **0.30**: pico da curva (maior Macro-F1 dos confiantes) com as 6 classes presentes e cobertura de 77.5% no ouro. Limiar maior não é "mais rigor": em 0,40 o radar apaga uma classe inteira e o desempenho real PIORA na régua honesta.
+
+## Métricas seletivas por classe (limiar 0.30, OOF no ouro)
+
+Com abstenção, o desempenho por classe se lê em três números: quanto da classe o radar aceita opinar (cobertura), quando opina naquela classe, quanto acerta (precisão seletiva) e o F1 dentro do subconjunto confiante.
+
+| Tema | Suporte (ouro) | Cobertura da classe | Precisão seletiva | F1 condicional |
+|---|---|---|---|---|
+| entrega_atraso | 122 | 87.7% | 0.845 | 0.857 |
+| produto_errado_ou_faltando | 86 | 87.2% | 0.865 | 0.859 |
+| defeito_qualidade | 37 | 51.4% | 0.524 | 0.550 |
+| atendimento_vendedor | 16 | 43.8% | 0.500 | 0.364 |
+| preco_frete | 5 | 40.0% | 0.333 | 0.400 |
+| outros_sem_causa | 54 | 70.4% | 0.750 | 0.730 |
+
 ## O universo classificado
 
 - Comentários classificados: 12842 (cobertura de texto entre as avaliações únicas com nota <= 3: 63.6%)
-- Com tema (confiança >= 0.40): 6726 · incertos: 6116 (47.6%)
+- Com tema (confiança >= 0.30): 10598 · incertos: 2244 (17.5%)
 
 | Tema | Comentários | Participação |
 |---|---|---|
-| entrega_atraso | 2625 | 20.4% |
-| produto_errado_ou_faltando | 2192 | 17.1% |
-| defeito_qualidade | 879 | 6.8% |
-| atendimento_vendedor | 144 | 1.1% |
-| preco_frete | 90 | 0.7% |
-| outros_sem_causa | 796 | 6.2% |
-| incerto | 6116 | 47.6% |
+| entrega_atraso | 3848 | 30.0% |
+| produto_errado_ou_faltando | 3296 | 25.7% |
+| defeito_qualidade | 1600 | 12.5% |
+| atendimento_vendedor | 373 | 2.9% |
+| preco_frete | 132 | 1.0% |
+| outros_sem_causa | 1349 | 10.5% |
+| incerto | 2244 | 17.5% |
 
 ## Limitações (leia antes de citar qualquer número)
 
 - **Viés de seleção:** só entra comentário de quem ESCREVEU texto (a cobertura acima) e deu nota <= 3. Quem avalia sem comentar pode reclamar de outras coisas.
-- **`preco_frete` é frágil:** só 5 exemplos no conjunto de ouro (o suplemento só-de-treino elevou o treino final, mas a régua de avaliação continua fina nessa classe).
+- **Duas classes são sinais direcionais, não medidas firmes:** preco_frete tem só 5 exemplos no conjunto de ouro (F1 OOF 0.400) e atendimento_vendedor tem F1 OOF 0.250 com suporte de 16 (fronteira difusa, baixo volume). Os cruzamentos dessas duas classes são sinais DIRECIONAIS — indicativos, não medidos com precisão. O suplemento só-de-treino elevou o treino final de preco_frete, mas a régua de avaliação continua fina nas duas classes.
 - **Consistência do rotulador (Kappa):** a re-rotulagem cega de 30 comentários está prevista para 2–3 dias após a rotulagem original; até lá, a concordância intra-rotulador ainda não foi medida.
 - Os temas são do MODELO vencedor aplicado ao universo; nos cruzamentos entram só os comentários com tema (incertos fora).

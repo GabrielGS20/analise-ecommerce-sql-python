@@ -156,6 +156,78 @@ class TestLimiar:
         assert "torch" not in sys.modules
 
 
+class TestReguaFixa:
+    """Trava a correção do artefato 0,642 × 0,535.
+
+    Caso sintético em miniatura: `atendimento_vendedor` some por
+    completo do subconjunto confiante (todos os exemplos dela
+    abaixo do limiar). Na régua fixa de 6 classes, ela entra com
+    F1 = 0 e o Macro-F1 dos confiantes é 1/6; na convenção padrão
+    do sklearn (média sobre as classes presentes no subconjunto),
+    o mesmo subconjunto daria 1,0 — foi assim que o 0,40 pareceu
+    0,642 quando a régua fixa dava 0,535.
+    """
+
+    def _caso(self):
+        y = np.array(["entrega_atraso"] * 4
+                     + ["atendimento_vendedor"] * 4)
+        proba = np.full((8, len(ca.TEMAS)), 0.02)
+        i_ent = ca.TEMAS.index("entrega_atraso")
+        i_ate = ca.TEMAS.index("atendimento_vendedor")
+        proba[:4, i_ent] = 0.90          # confiantes e certos
+        proba[4:, i_ate] = 0.30          # classe certa, sem confiança
+        proba[4:, i_ent] = 0.25
+        return y, proba
+
+    def test_classe_ausente_dos_confiantes_conta_zero(self):
+        from sklearn.metrics import f1_score
+        y, proba = self._caso()
+        macro, cobertura = ca.macro_f1_confiantes(y, proba,
+                                                  limiar=0.50)
+        assert cobertura == pytest.approx(0.5)
+        # subconjunto confiante: 4 de entrega_atraso, todos certos
+        # → F1 1,0 nessa classe e 0 nas outras 5 → macro = 1/6
+        assert macro == pytest.approx(1 / 6)
+        # a convenção antiga, no MESMO subconjunto, daria 1,0
+        mascara = proba.max(axis=1) >= 0.50
+        pred = np.array([ca.TEMAS[i]
+                         for i in proba[mascara].argmax(axis=1)])
+        ingenuo = f1_score(y[mascara], pred, average="macro")
+        assert ingenuo == pytest.approx(1.0)
+        assert macro < ingenuo
+
+    def test_limiar_padrao_eh_030(self):
+        assert ca.LIMIAR_CONFIANCA == 0.30
+        assert 0.30 in ca.LIMIARES_CURVA
+
+    def test_curva_tem_sem_limiar_e_os_seis_pontos(self):
+        y, proba = self._caso()
+        curva = ca.curva_limiares(y, proba, proba)
+        assert len(curva) == 1 + len(ca.LIMIARES_CURVA)
+        assert curva[0]["limiar"] is None
+        assert curva[0]["cobertura_oof"] == 1.0
+        assert curva[0]["pct_incerto_universo"] == 0.0
+        ponto30 = next(p for p in curva if p["limiar"] == 0.30)
+        # em 0,30 os 8 exemplos passam (0,90 e 0,30): cobertura 1
+        assert ponto30["cobertura_oof"] == pytest.approx(1.0)
+        assert ponto30["classes_presentes"] == 2
+        ponto50 = next(p for p in curva if p["limiar"] == 0.50)
+        assert ponto50["classes_presentes"] == 1
+        assert ponto50["macro_f1_confiantes"] == pytest.approx(1 / 6)
+
+    def test_seletivas_cobertura_da_classe_que_some(self):
+        y, proba = self._caso()
+        sel = ca.metricas_seletivas_por_classe(y, proba, limiar=0.50)
+        # atendimento_vendedor: nenhum exemplo confiante
+        assert sel["atendimento_vendedor"]["cobertura_classe"] == 0.0
+        assert sel["atendimento_vendedor"]["f1_condicional"] == 0.0
+        # entrega_atraso: cobertura total e precisão seletiva 1
+        assert sel["entrega_atraso"]["cobertura_classe"] == 1.0
+        assert sel["entrega_atraso"]["precisao_seletiva"] \
+            == pytest.approx(1.0)
+        assert set(sel) == set(ca.TEMAS)
+
+
 class TestVazamento:
     def test_grupo_repetido_dos_dois_lados_levanta(self):
         grupos = np.array(["a", "b", "a", "c"])

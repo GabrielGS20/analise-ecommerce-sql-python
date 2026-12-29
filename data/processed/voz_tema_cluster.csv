@@ -1,30 +1,31 @@
 tema,nome_cluster,comentarios,participacao
-atendimento_vendedor,Alto atraso e pior nota,14,0.0024613220815752463
-atendimento_vendedor,Grandes vendedores,66,0.011603375527426161
-atendimento_vendedor,Interestaduais eficientes,22,0.003867791842475387
-atendimento_vendedor,Locais de ticket baixo e frete pesado,15,0.0026371308016877636
-atendimento_vendedor,Premium de ticket alto,3,0.0005274261603375527
-defeito_qualidade,Alto atraso e pior nota,90,0.015822784810126583
-defeito_qualidade,Grandes vendedores,446,0.07841068917018285
-defeito_qualidade,Interestaduais eficientes,105,0.018459915611814346
-defeito_qualidade,Locais de ticket baixo e frete pesado,123,0.021624472573839662
-defeito_qualidade,Premium de ticket alto,16,0.0028129395218002813
-entrega_atraso,Alto atraso e pior nota,303,0.05327004219409283
-entrega_atraso,Grandes vendedores,1286,0.22609001406469761
-entrega_atraso,Interestaduais eficientes,285,0.05010548523206751
-entrega_atraso,Locais de ticket baixo e frete pesado,305,0.053621659634317864
-entrega_atraso,Premium de ticket alto,38,0.006680731364275668
-outros_sem_causa,Alto atraso e pior nota,53,0.009317862165963432
-outros_sem_causa,Grandes vendedores,391,0.06874120956399438
-outros_sem_causa,Interestaduais eficientes,105,0.018459915611814346
-outros_sem_causa,Locais de ticket baixo e frete pesado,93,0.016350210970464137
-outros_sem_causa,Premium de ticket alto,13,0.0022855133614627285
-preco_frete,Alto atraso e pior nota,9,0.0015822784810126582
-preco_frete,Grandes vendedores,41,0.007208157524613221
-preco_frete,Interestaduais eficientes,9,0.0015822784810126582
-preco_frete,Locais de ticket baixo e frete pesado,18,0.0031645569620253164
-produto_errado_ou_faltando,Alto atraso e pior nota,186,0.03270042194092827
-produto_errado_ou_faltando,Grandes vendedores,1064,0.18706047819971872
-produto_errado_ou_faltando,Interestaduais eficientes,290,0.0509845288326301
-produto_errado_ou_faltando,Locais de ticket baixo e frete pesado,268,0.047116736990154715
-produto_errado_ou_faltando,Premium de ticket alto,31,0.005450070323488045
+atendimento_vendedor,Alto atraso e pior nota,42,0.0046875
+atendimento_vendedor,Grandes vendedores,164,0.01830357142857143
+atendimento_vendedor,Interestaduais eficientes,50,0.005580357142857143
+atendimento_vendedor,Locais de ticket baixo e frete pesado,36,0.0040178571428571425
+atendimento_vendedor,Premium de ticket alto,14,0.0015625
+defeito_qualidade,Alto atraso e pior nota,175,0.01953125
+defeito_qualidade,Grandes vendedores,786,0.08772321428571428
+defeito_qualidade,Interestaduais eficientes,209,0.023325892857142858
+defeito_qualidade,Locais de ticket baixo e frete pesado,217,0.02421875
+defeito_qualidade,Premium de ticket alto,28,0.003125
+entrega_atraso,Alto atraso e pior nota,419,0.04676339285714286
+entrega_atraso,Grandes vendedores,1915,0.21372767857142858
+entrega_atraso,Interestaduais eficientes,430,0.04799107142857143
+entrega_atraso,Locais de ticket baixo e frete pesado,428,0.04776785714285714
+entrega_atraso,Premium de ticket alto,54,0.0060267857142857146
+outros_sem_causa,Alto atraso e pior nota,94,0.010491071428571428
+outros_sem_causa,Grandes vendedores,662,0.07388392857142857
+outros_sem_causa,Interestaduais eficientes,173,0.019308035714285715
+outros_sem_causa,Locais de ticket baixo e frete pesado,170,0.018973214285714284
+outros_sem_causa,Premium de ticket alto,21,0.00234375
+preco_frete,Alto atraso e pior nota,9,0.0010044642857142856
+preco_frete,Grandes vendedores,61,0.006808035714285714
+preco_frete,Interestaduais eficientes,12,0.0013392857142857143
+preco_frete,Locais de ticket baixo e frete pesado,24,0.0026785714285714286
+preco_frete,Premium de ticket alto,1,0.00011160714285714285
+produto_errado_ou_faltando,Alto atraso e pior nota,304,0.033928571428571426
+produto_errado_ou_faltando,Grandes vendedores,1575,0.17578125
+produto_errado_ou_faltando,Interestaduais eficientes,432,0.048214285714285716
+produto_errado_ou_faltando,Locais de ticket baixo e frete pesado,404,0.045089285714285714
+produto_errado_ou_faltando,Premium de ticket alto,51,0.0056919642857142854

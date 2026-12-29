@@ -670,9 +670,12 @@ O desenho (o rigor é o produto):
   senão a métrica infla). Um suplemento de 30 comentários
   pré-filtrados reforça a classe rara (`preco_frete`, só 5 no
   ouro) **apenas no treino final**, nunca na avaliação.
-- **Limiar de confiança:** previsão abaixo de 0,40 vira a
+- **Limiar de confiança:** previsão abaixo de 0,30 vira a
   categoria separada `incerto` — nunca é despejada em
-  "outros/sem causa", que é um tema de verdade.
+  "outros/sem causa", que é um tema de verdade. O 0,30 não
+  foi chutado: saiu da curva cobertura × Macro-F1 medida no
+  OOF (é o pico da curva, com as 6 classes presentes entre os
+  confiantes) — ver "Limiar de confiança" abaixo.
 - **Privacidade:** o texto cru nunca é versionado. O repo tem
   só ids + rótulos (`rotulos_avaliacoes.csv`), agregados e
   exemplos com PII mascarada.
@@ -697,24 +700,55 @@ preço/frete 0,40, com suporte de só 5 no ouro).
 No universo de **12.842 comentários** (cobertura de 63,6% das
 avaliações únicas com nota <= 3 — o resto não tem texto):
 
-- **52,4% receberam tema; 47,6% ficaram `incerto`.** É muito —
-  registrado sem maquiagem: com 350 exemplos de treino, metade
-  do universo não passa no limiar de 0,40. Nos comentários em
-  que o modelo confia, o Macro-F1 (OOF) sobe de 0,577 para
-  0,642: o limiar troca cobertura por confiabilidade, e os
-  cruzamentos usam só os 6.726 comentários com tema.
+- **82,5% receberam tema (10.598); 17,5% ficaram `incerto`
+  (2.244).** Nos comentários em que o modelo confia, o
+  Macro-F1 (OOF) sobe de 0,577 para 0,627 — e os cruzamentos
+  usam só os 10.598 comentários com tema.
 - **A resposta da pergunta central:** entre os pedidos
   entregues **no prazo**, o tema líder é **produto errado ou
-  faltando** (2.098 comentários com tema) — a insatisfação sem
-  atraso é, antes de tudo, um problema de expedição/conferência,
-  não de logística de entrega. Defeito/qualidade é quase
-  exclusivo de pedido no prazo (842 × 37 atrasado). Nos
-  atrasados, entrega/atraso domina (58% dos com tema), como
-  esperado.
+  faltando** (3.128 de 7.846 comentários com tema no prazo) —
+  a insatisfação sem atraso é, antes de tudo, um problema de
+  expedição/conferência, não de logística de entrega.
+  Defeito/qualidade é quase exclusivo de pedido no prazo
+  (1.524 × 76 atrasado). Nos atrasados, entrega/atraso domina
+  (2.245 de 2.752 com tema, 81,6%), como esperado.
 - **Tema × cluster:** no cluster-problema da Fase 4 ("Alto
-  atraso e pior nota"), 46,3% dos comentários com tema são de
-  entrega/atraso, contra 34,9–39,0% nos demais clusters — o
-  problema daquele grupo é desproporcionalmente logístico.
+  atraso e pior nota"), 40,2% dos comentários com tema são de
+  entrega/atraso, contra 35,7% nos demais clusters — o
+  problema daquele grupo continua desproporcionalmente
+  logístico, com margem menor que a leitura inicial sugeria.
+
+**Limiar de confiança — a curva e um artefato corrigido.**
+A escolha do limiar foi medida, não presumida: curva de
+cobertura × Macro-F1 dos confiantes no OOF, com o Macro-F1
+sempre na **régua fixa das 6 classes** (classe ausente do
+subconjunto confiante entra com F1 = 0):
+
+| Limiar | Cobertura (OOF) | Macro-F1 confiantes | Classes presentes |
+|---|---|---|---|
+| sem limiar | 100,0% | 0,577 | 6 |
+| 0,25 | 94,7% | 0,623 | 6 |
+| **0,30** | **77,5%** | **0,627** | **6** |
+| 0,35 | 60,6% | 0,614 | 6 |
+| 0,40 | 47,5% | 0,535 | 5 |
+| 0,50 | 24,7% | 0,486 | 4 |
+
+O 0,30 é o pico. E a tabela carrega uma correção: a primeira
+versão desta medição reportou **0,642** para o limiar 0,40 —
+era a convenção padrão do sklearn, que tira da média as
+classes ausentes do subconjunto; em 0,40,
+`atendimento_vendedor` some por completo dos confiantes
+(0 dos 16 do ouro atingem 0,40), então o 0,642 era média
+sobre 5 classes. Na régua fixa, 0,40 vale 0,535 — PIOR que
+não usar limiar. Limiar maior não é sinônimo de mais rigor:
+pode só apagar a classe fraca da conta. A curva completa
+(inclusive o % de `incerto` no universo por limiar) é gerada
+automaticamente em `voz_metricas.json` e no relatório da
+fase. Nas métricas seletivas do limiar escolhido, as duas
+classes fracas aparecem com número: `atendimento_vendedor`
+tem cobertura de 43,8% e precisão seletiva de 0,500;
+`preco_frete`, cobertura de 40,0% e precisão seletiva de
+0,333 — ambas são sinais direcionais, não medidas firmes.
 
 A aba **"Voz do cliente"** do app Streamlit mostra os
 cruzamentos (tema × atraso/nota/cluster/categoria), a tabela

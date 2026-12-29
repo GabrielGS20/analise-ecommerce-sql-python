@@ -35,9 +35,22 @@ Desenho (o rigor é o produto — ver GUIA_DO_PROJETO.md, seção 15):
   palavras de preço/frete reforçam a classe rara no treino FINAL
   (o ouro tem só 5 ``preco_frete``). Eles NÃO entram na avaliação.
 - **Limiar de confiança:** no universo, previsão com probabilidade
-  < 0,40 vira a categoria separada ``incerto`` — nunca é jogada
+  < 0,30 vira a categoria separada ``incerto`` — nunca é jogada
   em ``outros_sem_causa``, que é um tema de verdade (reclamação
-  sem causa identificável), não uma lixeira de dúvidas.
+  sem causa identificável), não uma lixeira de dúvidas. O valor
+  0,30 saiu da curva cobertura × Macro-F1 medida no OOF (ver
+  ``curva_limiares`` nas métricas): é o pico da curva com as 6
+  classes presentes entre os confiantes. Em 0,40 a cobertura
+  desabava para 47,5% e a classe ``atendimento_vendedor``
+  desaparecia do subconjunto confiante.
+- **Régua fixa nas métricas com abstenção:** todo Macro-F1
+  calculado sobre subconjunto (só confiantes) usa SEMPRE as 6
+  classes no denominador — classe ausente do subconjunto entra
+  com F1 = 0. A convenção padrão do sklearn (média sobre as
+  classes presentes) inflou uma medição inicial desta fase:
+  reportou 0,642 em 0,40 quando a régua fixa dá 0,535, porque
+  ``atendimento_vendedor`` tinha sumido da média. O artefato
+  está documentado no relatório da fase.
 - **Privacidade:** o texto cru NÃO sai do ambiente local. O repo
   recebe só ids + rótulos (``rotulos_avaliacoes.csv``, via
   ``src/exportar_rotulos.py``), agregados e 2–3 exemplos por tema
@@ -74,8 +87,9 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (confusion_matrix, f1_score, precision_score,
-                             recall_score)
+from sklearn.metrics import (confusion_matrix, f1_score,
+                             precision_recall_fscore_support,
+                             precision_score, recall_score)
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import FeatureUnion, Pipeline
 
@@ -99,7 +113,8 @@ TEMAS = [
     "outros_sem_causa",
 ]
 INCERTO = "incerto"
-LIMIAR_CONFIANCA = 0.40
+LIMIAR_CONFIANCA = 0.30
+LIMIARES_CURVA = [0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
 SEED = 42
 N_SPLITS = 5
 UNIVERSO_ESPERADO = 12_842
@@ -294,6 +309,115 @@ def rotulo_com_limiar(probabilidades, limiar: float = LIMIAR_CONFIANCA):
 
 
 # ------------------------------------------------------------------
+# Métricas com abstenção (régua fixa de 6 classes)
+# ------------------------------------------------------------------
+def _f1_por_classe_regua_fixa(y_verdadeiro, y_previsto) -> np.ndarray:
+    """Vetor de F1 SEMPRE nas 6 posições de ``TEMAS``.
+
+    ``labels=TEMAS`` + ``zero_division=0``: uma classe ausente do
+    subconjunto avaliado entra com F1 = 0 na média, em vez de
+    sumir do denominador — é a correção do artefato que fez 0,40
+    parecer 0,642 (média sobre 5 classes) quando a régua fixa dá
+    0,535.
+    """
+    _, _, f1s, _ = precision_recall_fscore_support(
+        y_verdadeiro, y_previsto, labels=TEMAS, zero_division=0)
+    return np.asarray(f1s, dtype=float)
+
+
+def _previstos(probabilidades: np.ndarray) -> np.ndarray:
+    return np.array([TEMAS[i] for i in probabilidades.argmax(axis=1)])
+
+
+def macro_f1_confiantes(y_verdadeiro, probabilidades,
+                        limiar: float) -> tuple[float, float]:
+    """(Macro-F1, cobertura) só nos comentários acima do limiar.
+
+    O Macro-F1 é o da régua fixa (6 classes, ausente = 0). A
+    cobertura é a fração dos comentários que NÃO viraram
+    ``incerto`` naquele limiar.
+    """
+    y = np.asarray(y_verdadeiro)
+    mascara = probabilidades.max(axis=1) >= limiar
+    if not mascara.any():
+        return 0.0, 0.0
+    f1s = _f1_por_classe_regua_fixa(y[mascara],
+                                    _previstos(probabilidades[mascara]))
+    return float(f1s.mean()), float(mascara.mean())
+
+
+def curva_limiares(y_verdadeiro, proba_oof, proba_universo,
+                   limiares=LIMIARES_CURVA) -> list[dict]:
+    """Curva cobertura × Macro-F1 que sustenta a escolha do limiar.
+
+    Para cada limiar (e para "sem limiar"): cobertura no OOF,
+    Macro-F1 dos confiantes na régua fixa, nº de classes
+    presentes entre os confiantes (verdadeiras ou previstas) e
+    % de ``incerto`` no universo — este último das probabilidades
+    do modelo final, sem retreinar nada.
+    """
+    y = np.asarray(y_verdadeiro)
+    conf_oof = proba_oof.max(axis=1)
+    pred_oof = _previstos(proba_oof)
+    conf_univ = proba_universo.max(axis=1)
+
+    def _linha(limiar, mascara):
+        if mascara is None:  # sem limiar: todos entram
+            f1s = _f1_por_classe_regua_fixa(y, pred_oof)
+            return {"limiar": None, "cobertura_oof": 1.0,
+                    "macro_f1_confiantes": float(f1s.mean()),
+                    "classes_presentes": int(
+                        len(set(y) | set(pred_oof))),
+                    "pct_incerto_universo": 0.0}
+        f1s = _f1_por_classe_regua_fixa(y[mascara], pred_oof[mascara])
+        return {"limiar": float(limiar),
+                "cobertura_oof": float(mascara.mean()),
+                "macro_f1_confiantes": float(f1s.mean()),
+                "classes_presentes": int(
+                    len(set(y[mascara]) | set(pred_oof[mascara]))),
+                "pct_incerto_universo": float(
+                    (conf_univ < limiar).mean())}
+
+    linhas = [_linha(None, None)]
+    for limiar in limiares:
+        linhas.append(_linha(limiar, conf_oof >= limiar))
+    return linhas
+
+
+def metricas_seletivas_por_classe(y_verdadeiro, probabilidades,
+                                  limiar: float) -> dict:
+    """Desempenho por classe COM abstenção, no limiar escolhido.
+
+    - ``cobertura_classe``: % dos exemplos de ouro da classe que
+      ficaram confiantes (o resto virou ``incerto``);
+    - ``precisao_seletiva``: entre os previstos naquela classe E
+      confiantes, % corretos — responde "quando o radar diz X,
+      com que frequência acerta?";
+    - ``f1_condicional``: F1 da classe restrito ao subconjunto
+      confiante (régua da classe dentro do subconjunto).
+    """
+    y = np.asarray(y_verdadeiro)
+    mascara = probabilidades.max(axis=1) >= limiar
+    y_sub = y[mascara]
+    pred_sub = _previstos(probabilidades[mascara])
+    precs, recs, f1s, _ = precision_recall_fscore_support(
+        y_sub, pred_sub, labels=TEMAS, zero_division=0)
+    saida = {}
+    for i, tema in enumerate(TEMAS):
+        da_classe = y == tema
+        n = int(da_classe.sum())
+        saida[tema] = {
+            "suporte": n,
+            "cobertura_classe": float(
+                (mascara & da_classe).sum() / n) if n else 0.0,
+            "precisao_seletiva": float(precs[i]),
+            "recall_condicional": float(recs[i]),
+            "f1_condicional": float(f1s[i]),
+        }
+    return saida
+
+
+# ------------------------------------------------------------------
 # Agregados da aba "Voz do cliente"
 # ------------------------------------------------------------------
 def _cruzamento(df: pd.DataFrame, coluna: str,
@@ -416,6 +540,76 @@ def gerar_relatorio(metricas: dict, caminho: Path) -> None:
         linhas.append(
             f"| {tema} | {d['f1']:.3f} | {d['precisao']:.3f} | "
             f"{d['recall']:.3f} | {d['suporte']} |")
+    if "curva_limiares" in m:
+        linhas += [
+            "",
+            "## Limiar de confiança: a curva que decidiu",
+            "",
+            "Macro-F1 dos confiantes SEMPRE na régua fixa das 6 "
+            "classes (classe ausente do subconjunto entra com "
+            "F1 = 0). A primeira versão deste cálculo usou a "
+            "convenção padrão do sklearn — média sobre as classes "
+            "PRESENTES no subconjunto — e reportou **0,642** para "
+            "o limiar 0,40. Era um artefato: em 0,40, "
+            "`atendimento_vendedor` some por completo dos "
+            "confiantes (0 dos 16 comentários de ouro da classe "
+            "atingem 0,40), então o 0,642 era média sobre 5 "
+            "classes; na régua fixa, 0,40 vale **0,535**. A "
+            "correção está no código (`_f1_por_classe_regua_fixa`) "
+            "e travada por teste unitário.",
+            "",
+            "| Limiar | Cobertura (OOF) | Macro-F1 confiantes "
+            "(6 classes) | Classes presentes | Incerto no "
+            "universo |",
+            "|---|---|---|---|---|",
+        ]
+        for ponto in m["curva_limiares"]:
+            rotulo = ("sem limiar" if ponto["limiar"] is None
+                      else f"{ponto['limiar']:.2f}")
+            marca = (" ← **escolhido**"
+                     if ponto["limiar"] is not None
+                     and abs(ponto["limiar"]
+                             - m["limiar_confianca"]) < 1e-9 else "")
+            linhas.append(
+                f"| {rotulo}{marca} | "
+                f"{ponto['cobertura_oof']:.1%} | "
+                f"{ponto['macro_f1_confiantes']:.3f} | "
+                f"{ponto['classes_presentes']} | "
+                f"{ponto['pct_incerto_universo']:.1%} |")
+        linhas += [
+            "",
+            f"O limiar escolhido é **{m['limiar_confianca']:.2f}**: "
+            "pico da curva (maior Macro-F1 dos confiantes) com as "
+            "6 classes presentes e cobertura de "
+            f"{m['oof_confiantes_vencedor']['cobertura']:.1%} no "
+            "ouro. Limiar maior não é \"mais rigor\": em 0,40 o "
+            "radar apaga uma classe inteira e o desempenho real "
+            "PIORA na régua honesta.",
+        ]
+    if "metricas_seletivas" in m:
+        sel = m["metricas_seletivas"]
+        linhas += [
+            "",
+            f"## Métricas seletivas por classe (limiar "
+            f"{sel['limiar']:.2f}, OOF no ouro)",
+            "",
+            "Com abstenção, o desempenho por classe se lê em três "
+            "números: quanto da classe o radar aceita opinar "
+            "(cobertura), quando opina naquela classe, quanto "
+            "acerta (precisão seletiva) e o F1 dentro do "
+            "subconjunto confiante.",
+            "",
+            "| Tema | Suporte (ouro) | Cobertura da classe | "
+            "Precisão seletiva | F1 condicional |",
+            "|---|---|---|---|---|",
+        ]
+        for tema in TEMAS:
+            d = sel["por_classe"][tema]
+            linhas.append(
+                f"| {tema} | {d['suporte']} | "
+                f"{d['cobertura_classe']:.1%} | "
+                f"{d['precisao_seletiva']:.3f} | "
+                f"{d['f1_condicional']:.3f} |")
     dist = m["classificacao_universo"]["distribuicao_temas"]
     linhas += [
         "",
@@ -444,11 +638,12 @@ def gerar_relatorio(metricas: dict, caminho: Path) -> None:
         "- **Viés de seleção:** só entra comentário de quem ESCREVEU "
         "texto (a cobertura acima) e deu nota <= 3. Quem avalia sem "
         "comentar pode reclamar de outras coisas.",
-        "- **`preco_frete` é frágil:** só "
-        f"{m['suporte_ouro_por_tema']['preco_frete']} exemplos no "
-        "conjunto de ouro (o suplemento só-de-treino elevou o "
-        "treino final, mas a régua de avaliação continua fina "
-        "nessa classe).",
+        "- **Duas classes são sinais direcionais, não medidas "
+        "firmes:** " + m.get("aviso_fragilidade", (
+            f"`preco_frete` tem só "
+            f"{m['suporte_ouro_por_tema']['preco_frete']} exemplos "
+            "no conjunto de ouro e `atendimento_vendedor` tem F1 "
+            "baixo e pouco volume.")),
         "- **Consistência do rotulador (Kappa):** a re-rotulagem "
         "cega de 30 comentários está prevista para 2–3 dias após a "
         "rotulagem original; até lá, a concordância intra-rotulador "
@@ -472,7 +667,7 @@ def main() -> None:
              "ambiente NLP). NÃO é o duelo completo da fase.")
     parser.add_argument("--limiar", type=float,
                         default=LIMIAR_CONFIANCA,
-                        help="Limiar de confiança p/ tema (padrão 0,40)")
+                        help="Limiar de confiança p/ tema (padrão 0,30)")
     args = parser.parse_args()
 
     with conectar(somente_leitura=True) as con:
@@ -524,14 +719,15 @@ def main() -> None:
             duelo[n]["macro_f1_oof"], duelo[n]["weighted_f1_oof"]))
         logger.info(f"Vencedor do duelo: {vencedor}")
 
-        # Macro-F1 do vencedor só nos OOF confiantes (checagem de risco)
+        # Macro-F1 do vencedor só nos OOF confiantes — régua FIXA
+        # de 6 classes (classe ausente do subconjunto = F1 0).
+        # A convenção padrão do sklearn inflou esta medição para
+        # 0,642 em 0,40 (média sobre 5 classes); ver o relatório.
         proba_v = probas_oof[vencedor]
-        conf_oof = proba_v.max(axis=1)
-        mascara_conf = conf_oof >= args.limiar
-        macro_conf = float(f1_score(
-            ouro["tema"][mascara_conf],
-            [TEMAS[i] for i in proba_v[mascara_conf].argmax(axis=1)],
-            average="macro")) if mascara_conf.any() else 0.0
+        macro_conf, cobertura_conf = macro_f1_confiantes(
+            ouro["tema"], proba_v, args.limiar)
+        seletivas = metricas_seletivas_por_classe(
+            ouro["tema"], proba_v, args.limiar)
 
         # ---------------- Treino final (ouro + suplemento) ----------------
         treino = pd.concat([ouro, suplemento], ignore_index=True)
@@ -562,6 +758,10 @@ def main() -> None:
         universo["tema_final"] = [r[0] for r in rotulos_finais]
         universo["confianca"] = [r[1] for r in rotulos_finais]
 
+        # Curva de limiares: OOF do vencedor × probabilidades do
+        # modelo final no universo (sem retreinar nada).
+        curva = curva_limiares(ouro["tema"], proba_v, proba_alinhada)
+
         SAIDA_CLASSIFICADAS.parent.mkdir(parents=True, exist_ok=True)
         universo[["review_id", "order_id", "tema_final", "confianca"]] \
             .rename(columns={"tema_final": "tema"}) \
@@ -585,6 +785,22 @@ def main() -> None:
             f"RISCO: incertos em {pct_incertos:.1%} do universo "
             "(fora da faixa saudável de 5–35%); reportar")
 
+    suporte_ouro = (ouro["tema"].value_counts()
+                    .reindex(TEMAS, fill_value=0).astype(int))
+    f1_vencedor = duelo[vencedor]["por_classe"]
+    aviso_fragilidade = (
+        f"preco_frete tem só {int(suporte_ouro['preco_frete'])} "
+        f"exemplos no conjunto de ouro (F1 OOF "
+        f"{f1_vencedor['preco_frete']['f1']:.3f}) e "
+        f"atendimento_vendedor tem F1 OOF "
+        f"{f1_vencedor['atendimento_vendedor']['f1']:.3f} com "
+        f"suporte de {int(suporte_ouro['atendimento_vendedor'])} "
+        "(fronteira difusa, baixo volume). Os cruzamentos dessas "
+        "duas classes são sinais DIRECIONAIS — indicativos, não "
+        "medidos com precisão. O suplemento só-de-treino elevou "
+        "o treino final de preco_frete, mas a régua de avaliação "
+        "continua fina nas duas classes.")
+
     nota_ate3 = base[base["nota"] <= 3]
     metricas = {
         "fase": 8,
@@ -603,8 +819,16 @@ def main() -> None:
         "vencedor": vencedor,
         "oof_confiantes_vencedor": {
             "macro_f1": macro_conf,
-            "cobertura": float(mascara_conf.mean()),
+            "cobertura": cobertura_conf,
+            "regua": "fixa — 6 classes sempre no denominador "
+                     "(ausente no subconjunto = F1 0)",
         },
+        "curva_limiares": curva,
+        "metricas_seletivas": {
+            "limiar": float(args.limiar),
+            "por_classe": seletivas,
+        },
+        "aviso_fragilidade": aviso_fragilidade,
         "classificacao_universo": {
             "confiantes": int(n_total - dist[INCERTO]),
             "incertos": int(dist[INCERTO]),

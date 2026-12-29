@@ -720,13 +720,68 @@ def secao_voz_cliente():
         tab_pc.style.format({"f1": "{:.3f}", "precisao": "{:.3f}",
                              "recall": "{:.3f}", "suporte": "{:.0f}"}),
         use_container_width=True, hide_index=True)
-    suporte_pf = m["suporte_ouro_por_tema"]["preco_frete"]
-    if suporte_pf < 20:
-        st.warning(
-            f"**Preço/frete é a classe frágil:** só {suporte_pf} "
-            "exemplos no conjunto de ouro. O F1 dela (acima) tem "
-            "incerteza grande — leia os números dessa classe como "
-            "indicativos, não como medidos.")
+    if m.get("aviso_fragilidade"):
+        st.warning("**Classes frágeis (sinais direcionais):** "
+                   + m["aviso_fragilidade"])
+    else:
+        suporte_pf = m["suporte_ouro_por_tema"]["preco_frete"]
+        if suporte_pf < 20:
+            st.warning(
+                f"**Preço/frete é a classe frágil:** só {suporte_pf} "
+                "exemplos no conjunto de ouro. O F1 dela (acima) tem "
+                "incerteza grande — leia os números dessa classe como "
+                "indicativos, não como medidos.")
+
+    if "metricas_seletivas" in m:
+        sel = m["metricas_seletivas"]
+        st.markdown(
+            f"**Com abstenção (limiar {sel['limiar']:.2f}) — "
+            "métricas seletivas por classe (OOF no ouro):** "
+            "cobertura da classe é quanto dela o radar aceita "
+            "opinar; precisão seletiva é, quando ele opina naquela "
+            "classe, com que frequência acerta.")
+        tab_sel = pd.DataFrame(sel["por_classe"]).T \
+            .reset_index().rename(columns={"index": "Tema"})
+        tab_sel["Tema"] = tab_sel["Tema"].map(TEMAS_VOZ)
+        st.dataframe(
+            tab_sel.style.format(
+                {"cobertura_classe": "{:.1%}",
+                 "precisao_seletiva": "{:.3f}",
+                 "recall_condicional": "{:.3f}",
+                 "f1_condicional": "{:.3f}",
+                 "suporte": "{:.0f}"}),
+            use_container_width=True, hide_index=True)
+
+    if "curva_limiares" in m:
+        st.markdown(
+            "**A curva que escolheu o limiar** (Macro-F1 dos "
+            "confiantes sempre na régua fixa das 6 classes — "
+            "classe ausente do subconjunto conta F1 = 0; a "
+            "convenção padrão do sklearn inflou uma medição "
+            "inicial desta fase, documentada no relatório):")
+        linhas_curva = []
+        for ponto in m["curva_limiares"]:
+            linhas_curva.append({
+                "Limiar": ("sem limiar" if ponto["limiar"] is None
+                           else f"{ponto['limiar']:.2f}"),
+                "Cobertura (OOF)": ponto["cobertura_oof"],
+                "Macro-F1 confiantes": ponto["macro_f1_confiantes"],
+                "Classes presentes": ponto["classes_presentes"],
+                "Incerto no universo": ponto["pct_incerto_universo"],
+            })
+        tab_curva = pd.DataFrame(linhas_curva)
+        st.dataframe(
+            tab_curva.style.format(
+                {"Cobertura (OOF)": "{:.1%}",
+                 "Macro-F1 confiantes": "{:.3f}",
+                 "Incerto no universo": "{:.1%}"}),
+            use_container_width=True, hide_index=True)
+        st.markdown(
+            f"O limiar em uso é **{m['limiar_confianca']:.2f}**: "
+            "o pico da curva, com as 6 classes presentes entre os "
+            "confiantes. Em 0,40 a cobertura desaba e "
+            "`atendimento_vendedor` some do subconjunto — limiar "
+            "maior não é sinônimo de mais rigor.")
 
     exigir(PROCESSED / "voz_exemplos.json",
            "`~/venv-nlp/bin/python src/classificar_avaliacoes.py`")

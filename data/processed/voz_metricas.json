@@ -7,7 +7,7 @@
     "comentarios_nota_ate_3_com_texto": 12842,
     "cobertura_texto_nota_ate_3": 0.6359629574605061
   },
-  "limiar_confianca": 0.4,
+  "limiar_confianca": 0.3,
   "modelo_embeddings": "intfloat/multilingual-e5-small",
   "duelo_completo": true,
   "duelo": {
@@ -296,41 +296,141 @@
   },
   "vencedor": "tfidf_palavras_char",
   "oof_confiantes_vencedor": {
-    "macro_f1": 0.6421544198660903,
-    "cobertura": 0.475
+    "macro_f1": 0.6265948921989191,
+    "cobertura": 0.775,
+    "regua": "fixa — 6 classes sempre no denominador (ausente no subconjunto = F1 0)"
   },
-  "classificacao_universo": {
-    "confiantes": 6726,
-    "incertos": 6116,
-    "pct_incertos": 0.47624980532627315,
-    "distribuicao_temas": {
+  "curva_limiares": [
+    {
+      "limiar": null,
+      "cobertura_oof": 1.0,
+      "macro_f1_confiantes": 0.5773076012343621,
+      "classes_presentes": 6,
+      "pct_incerto_universo": 0.0
+    },
+    {
+      "limiar": 0.25,
+      "cobertura_oof": 0.946875,
+      "macro_f1_confiantes": 0.622802904859293,
+      "classes_presentes": 6,
+      "pct_incerto_universo": 0.04493069615324716
+    },
+    {
+      "limiar": 0.3,
+      "cobertura_oof": 0.775,
+      "macro_f1_confiantes": 0.6265948921989191,
+      "classes_presentes": 6,
+      "pct_incerto_universo": 0.17473913720604267
+    },
+    {
+      "limiar": 0.35,
+      "cobertura_oof": 0.60625,
+      "macro_f1_confiantes": 0.6141387335099746,
+      "classes_presentes": 6,
+      "pct_incerto_universo": 0.33063385765457093
+    },
+    {
+      "limiar": 0.4,
+      "cobertura_oof": 0.475,
+      "macro_f1_confiantes": 0.535128683221742,
+      "classes_presentes": 5,
+      "pct_incerto_universo": 0.47624980532627315
+    },
+    {
+      "limiar": 0.45,
+      "cobertura_oof": 0.35,
+      "macro_f1_confiantes": 0.5277777777777778,
+      "classes_presentes": 5,
+      "pct_incerto_universo": 0.590406478741629
+    },
+    {
+      "limiar": 0.5,
+      "cobertura_oof": 0.246875,
+      "macro_f1_confiantes": 0.485812133072407,
+      "classes_presentes": 4,
+      "pct_incerto_universo": 0.6861080828531382
+    }
+  ],
+  "metricas_seletivas": {
+    "limiar": 0.3,
+    "por_classe": {
       "entrega_atraso": {
-        "comentarios": 2625,
-        "participacao": 0.20440741317551783
+        "suporte": 122,
+        "cobertura_classe": 0.8770491803278688,
+        "precisao_seletiva": 0.8454545454545455,
+        "recall_condicional": 0.8691588785046729,
+        "f1_condicional": 0.8571428571428571
       },
       "produto_errado_ou_faltando": {
-        "comentarios": 2192,
-        "participacao": 0.1706899236878991
+        "suporte": 86,
+        "cobertura_classe": 0.872093023255814,
+        "precisao_seletiva": 0.8648648648648649,
+        "recall_condicional": 0.8533333333333334,
+        "f1_condicional": 0.8590604026845637
       },
       "defeito_qualidade": {
-        "comentarios": 879,
-        "participacao": 0.0684472823547734
+        "suporte": 37,
+        "cobertura_classe": 0.5135135135135135,
+        "precisao_seletiva": 0.5238095238095238,
+        "recall_condicional": 0.5789473684210527,
+        "f1_condicional": 0.55
       },
       "atendimento_vendedor": {
-        "comentarios": 144,
-        "participacao": 0.011213206665628406
+        "suporte": 16,
+        "cobertura_classe": 0.4375,
+        "precisao_seletiva": 0.5,
+        "recall_condicional": 0.2857142857142857,
+        "f1_condicional": 0.36363636363636365
       },
       "preco_frete": {
-        "comentarios": 90,
-        "participacao": 0.0070082541660177545
+        "suporte": 5,
+        "cobertura_classe": 0.4,
+        "precisao_seletiva": 0.3333333333333333,
+        "recall_condicional": 0.5,
+        "f1_condicional": 0.4
       },
       "outros_sem_causa": {
-        "comentarios": 796,
-        "participacao": 0.06198411462389036
+        "suporte": 54,
+        "cobertura_classe": 0.7037037037037037,
+        "precisao_seletiva": 0.75,
+        "recall_condicional": 0.7105263157894737,
+        "f1_condicional": 0.7297297297297297
+      }
+    }
+  },
+  "aviso_fragilidade": "preco_frete tem só 5 exemplos no conjunto de ouro (F1 OOF 0.400) e atendimento_vendedor tem F1 OOF 0.250 com suporte de 16 (fronteira difusa, baixo volume). Os cruzamentos dessas duas classes são sinais DIRECIONAIS — indicativos, não medidos com precisão. O suplemento só-de-treino elevou o treino final de preco_frete, mas a régua de avaliação continua fina nas duas classes.",
+  "classificacao_universo": {
+    "confiantes": 10598,
+    "incertos": 2244,
+    "pct_incertos": 0.17473913720604267,
+    "distribuicao_temas": {
+      "entrega_atraso": {
+        "comentarios": 3848,
+        "participacao": 0.2996418003426258
+      },
+      "produto_errado_ou_faltando": {
+        "comentarios": 3296,
+        "participacao": 0.25665784145771686
+      },
+      "defeito_qualidade": {
+        "comentarios": 1600,
+        "participacao": 0.12459118517364896
+      },
+      "atendimento_vendedor": {
+        "comentarios": 373,
+        "participacao": 0.029045320043606916
+      },
+      "preco_frete": {
+        "comentarios": 132,
+        "participacao": 0.01027877277682604
+      },
+      "outros_sem_causa": {
+        "comentarios": 1349,
+        "participacao": 0.10504594299953278
       },
       "incerto": {
-        "comentarios": 6116,
-        "participacao": 0.47624980532627315
+        "comentarios": 2244,
+        "participacao": 0.17473913720604267
       }
     }
   },
@@ -351,22 +451,25 @@
     "outros_sem_causa": 55
   },
   "cruzamentos": {
-    "comentarios_com_cluster": 5688,
+    "comentarios_com_cluster": 8960,
     "categorias_incluidas": [
       "automotivo",
       "bebes",
       "beleza_saude",
       "brinquedos",
       "cama_mesa_banho",
+      "consoles_games",
       "cool_stuff",
       "eletronicos",
       "esporte_lazer",
+      "fashion_bolsas_e_acessorios",
       "ferramentas_jardim",
       "informatica_acessorios",
       "moveis_decoracao",
       "moveis_escritorio",
       "papelaria",
       "perfumaria",
+      "pet_shop",
       "relogios_presentes",
       "sem_categoria",
       "telefonia",

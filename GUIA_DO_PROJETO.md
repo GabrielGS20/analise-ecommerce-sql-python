@@ -587,16 +587,26 @@ toda sobre MÉTODO, não sobre o algoritmo.
   do português informal. O critério de escolha (Macro-F1 OOF)
   foi declarado ANTES de rodar — e foi seguido mesmo com o
   embeddings sendo o candidato "mais moderno".
-- **Por que existe a categoria `incerto`?** Porque forçar um
-  tema em previsão fraca contamina todos os cruzamentos. Com
-  limiar de confiança 0,40, 47,6% do universo ficou `incerto`
-  — número alto, registrado sem maquiagem: com 350 exemplos de
-  treino, metade dos comentários não atinge confiança
-  suficiente. Nos que passam, o Macro-F1 sobe de 0,577 para
-  0,642. A troca cobertura × confiabilidade é explícita e
-  quantificada, não escondida. E `incerto` nunca é jogado em
-  "outros/sem causa": esse é um tema real (reclamação sem
-  causa identificável), não lixeira.
+- **Por que existe a categoria `incerto` — e por que o
+  limiar é 0,30?** Porque forçar um tema em previsão fraca
+  contamina todos os cruzamentos. O limiar foi escolhido por
+  uma curva cobertura × Macro-F1 dos confiantes medida no
+  OOF: 0,30 é o pico (Macro-F1 0,627, cobertura de 77,5% no
+  ouro e 82,5% no universo — 17,5% de `incerto`). Se
+  perguntarem "por que não 0,40, mais rigoroso?", a resposta
+  é o achado mais instrutivo da fase: em 0,40 a cobertura
+  desaba para 47,5% e `atendimento_vendedor` SOME do
+  subconjunto confiante (0 dos 16 do ouro atingem 0,40) — e
+  a primeira versão da medição reportou 0,642 para esse
+  limiar porque a convenção padrão do sklearn tira da média
+  as classes ausentes do subconjunto. Na régua fixa das 6
+  classes (ausente = F1 0), 0,40 vale 0,535: pior que não
+  usar limiar nenhum. Moral defensável: "limiar maior" pode
+  só apagar a classe fraca da conta — por isso TODA métrica
+  com abstenção do projeto usa a régua fixa, travada por
+  teste. E `incerto` nunca é jogado em "outros/sem causa":
+  esse é um tema real (reclamação sem causa identificável),
+  não lixeira.
 - **Qual é o viés de seleção — e por que ele não invalida?**
   Só entra quem escreveu texto e deu nota <= 3: 12.842 de
   20.193 avaliações únicas com nota <= 3 (cobertura de
@@ -623,19 +633,27 @@ toda sobre MÉTODO, não sobre o algoritmo.
   commit — máscara automática é a primeira linha, não a única.
 - **O que os cruzamentos respondem de negócio?** A pergunta
   central era "sem atraso, do que reclamam?": nos pedidos no
-  prazo, o tema líder é **produto errado ou faltando** (2.098
-  comentários com tema) — insatisfação sem atraso é problema
-  de expedição, não de transporte. E no cluster-problema da
-  Fase 4, 46,3% dos comentários com tema são de entrega/
-  atraso (contra 34,9–39,0% nos outros clusters): o grupo
-  ruim é ruim desproporcionalmente em logística. São os dois
-  números para citar.
+  prazo, o tema líder é **produto errado ou faltando** (3.128
+  de 7.846 comentários com tema no prazo) — insatisfação sem
+  atraso é problema de expedição, não de transporte. E no
+  cluster-problema da Fase 4, 40,2% dos comentários com tema
+  são de entrega/atraso (contra 35,7% nos demais clusters):
+  o grupo ruim é ruim desproporcionalmente em logística,
+  com margem menor do que a leitura em 0,40 sugeria (46,3% —
+  outro efeito do limiar alto: ele filtrava justamente os
+  temas difíceis). São os dois números para citar.
 - **Quais as fraquezas honestas da fase?** Três, todas
   documentadas: (1) `atendimento_vendedor` é fraco (F1 0,25 —
   só 16 exemplos no ouro e fronteira difusa com os outros
-  temas); (2) `preco_frete` tem F1 0,40 medido sobre suporte
-  de 5 — indicativo, não medido com precisão; (3) a
-  consistência do rotulador (Kappa da re-rotulagem cega de 30
-  comentários) está prevista para 2–3 dias após a rotulagem e
-  ainda não foi medida. Saber listar as fraquezas com número
-  é o que separa projeto sério de vitrine.
+  temas; no limiar 0,30, a cobertura da classe é de 43,8% e
+  a precisão seletiva de 0,500 — quando o radar diz
+  "atendimento", acerta metade das vezes); (2) `preco_frete`
+  tem F1 0,40 medido sobre suporte de 5 — indicativo, não
+  medido com precisão (cobertura de 40,0% e precisão
+  seletiva de 0,333 no limiar); (3) a consistência do
+  rotulador (Kappa da re-rotulagem cega de 30 comentários)
+  está prevista para 2–3 dias após a rotulagem e ainda não
+  foi medida. As duas primeiras classes são tratadas no app
+  e no relatório como SINAIS DIRECIONAIS. Saber listar as
+  fraquezas com número é o que separa projeto sério de
+  vitrine.

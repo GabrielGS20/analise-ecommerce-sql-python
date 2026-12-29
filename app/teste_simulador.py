@@ -53,7 +53,7 @@ def main():
         r = prever(modelo, valores, defaults)
         resultados[nome] = r["probabilidade"]
         print(f"{nome:>48}: escore = {r['probabilidade']:.1%} "
-              f"| faixa {r['faixa']} (taxa real 2018: "
+              f"| faixa {r['faixa']} (taxa real validação: "
               f"{r['taxa_real_faixa']:.1%})")
 
     facil = resultados["facil: SP, mesmo estado, prazo 30d, 100 km"]

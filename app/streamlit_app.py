@@ -33,8 +33,9 @@ import plotly.express as px
 import streamlit as st
 
 RAIZ = Path(__file__).resolve().parent.parent
+# Só o diretório do app entra no path (uma vez): é onde mora
+# ``simulador``. Nada de ``src/`` é importado aqui.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(RAIZ / "src"))
 
 from simulador import prever  # noqa: E402
 
@@ -123,24 +124,48 @@ def secao_visao_geral():
                  title="O atraso é geográfico — taxa por estado do "
                        "cliente (mín. 100 pedidos)")
     st.plotly_chart(fig, use_container_width=True)
-    st.caption("De AL (23,93%) a PR (5,00%): o estado de destino é o "
-               "sinal mais visível do atraso. Pedidos no mesmo estado "
-               "atrasam 6,06%; interestaduais, 9,27%.")
+    pior, melhor = estado.iloc[-1], estado.iloc[0]
+    st.caption(
+        f"De {pior['estado_cliente']} "
+        f"({fmt_pct(pior['taxa_atraso'], 2)}) a "
+        f"{melhor['estado_cliente']} "
+        f"({fmt_pct(melhor['taxa_atraso'], 2)}): o estado de destino "
+        "é o sinal mais visível do atraso. Pedidos no mesmo estado "
+        f"atrasam {fmt_pct(kpis['taxa_atraso_mesmo_estado'], 2)}; "
+        "interestaduais, "
+        f"{fmt_pct(kpis['taxa_atraso_interestadual'], 2)}.")
 
     exigir(PROCESSED / "atraso_por_distancia.csv",
            "`python src/gerar_agregados_app.py`")
     dist = carregar_csv(PROCESSED / "atraso_por_distancia.csv")
     dist["taxa_%"] = (dist["taxa_atraso"] * 100).round(2)
+    spearman = kpis["spearman_distancia_atraso"]
     fig2 = px.bar(dist, x="faixa", y="taxa_%", hover_data=["pedidos"],
                   labels={"faixa": "Faixa de distância (km)",
                           "taxa_%": "Taxa de atraso (%)"},
                   title="Distância sobe o risco — mas sozinha é um "
-                        "sinal fraco (Spearman +0,059)")
+                        "sinal fraco (Spearman "
+                        f"{spearman:+.3f})".replace(".", ","))
     st.plotly_chart(fig2, use_container_width=True)
-    st.caption("A taxa mais que dobra da primeira à penúltima faixa "
-               "(6,43% → 13,65%), mas a correlação individual é "
-               "fraca: distância é um ingrediente do modelo, não a "
-               "resposta inteira.")
+    st.caption(
+        f"A taxa vai de {fmt_pct(dist.iloc[0]['taxa_atraso'], 2)} "
+        f"na faixa '{dist.iloc[0]['faixa']}' a "
+        f"{fmt_pct(dist.iloc[-2]['taxa_atraso'], 2)} na faixa "
+        f"'{dist.iloc[-2]['faixa']}', mas a correlação individual "
+        "é fraca: distância é um ingrediente do modelo, não a "
+        "resposta inteira.")
+
+
+def _tabela_resultados(resultados):
+    tabela = resultados[["modelo", "acuracia", "roc_auc", "pr_auc",
+                         "precisao_0.5", "recall_0.5", "f1_0.5",
+                         "captura_top10", "captura_top20"]].copy()
+    tabela.columns = ["Modelo", "Acurácia", "ROC-AUC", "PR-AUC",
+                      "Precisão@0,5", "Recall@0,5", "F1",
+                      "Captura top 10%", "Captura top 20%"]
+    return tabela.style.format(
+        {c: "{:.3f}" for c in tabela.columns[1:7]} |
+        {c: "{:.1%}" for c in tabela.columns[7:]})
 
 
 def secao_modelo():
@@ -149,20 +174,38 @@ def secao_modelo():
            "`python src/treinar_modelo.py`")
     m = carregar_json(RAIZ / "models" / "metricas_modelo.json")
     div = m["divisao"]
-    resultados = pd.DataFrame(m["resultados"])
-    melhor = resultados[resultados["modelo"]
-                        == m["modelo_escolhido"]].iloc[0]
-    baseline = resultados[resultados["modelo"]
-                          == "baseline_sempre_no_prazo"].iloc[0]
+    res_val = pd.DataFrame(m["resultados_validacao"])
+    res_teste = pd.DataFrame(m["resultados_teste"])
+    melhor = res_teste[res_teste["modelo"]
+                       == m["modelo_escolhido"]].iloc[0]
+    baseline = res_teste[res_teste["modelo"]
+                         == "baseline_sempre_no_prazo"].iloc[0]
+    prev_teste = div["teste_positivos"] / div["teste_linhas"]
 
     st.markdown(
-        f"Divisão **temporal** estrita: treino até {div['treino_ate']} "
-        f"({fmt_int(div['treino_linhas'])} pedidos, "
-        f"{fmt_int(div['treino_positivos'])} atrasos) e teste em "
-        f"{div['teste_ano']} ({fmt_int(div['teste_linhas'])} pedidos, "
-        f"{fmt_int(div['teste_positivos'])} atrasos). Nada foi "
-        "embaralhado: embaralhar vazaria o futuro para o treino.")
+        "Divisão **temporal** estrita em três conjuntos: treino "
+        f"({div['treino_periodo']}; {fmt_int(div['treino_linhas'])} "
+        f"pedidos, {fmt_int(div['treino_positivos'])} atrasos), "
+        f"validação ({div['validacao_periodo']}; "
+        f"{fmt_int(div['validacao_linhas'])} pedidos, "
+        f"{fmt_int(div['validacao_positivos'])} atrasos) e teste "
+        f"({div['teste_ano']}; {fmt_int(div['teste_linhas'])} "
+        f"pedidos, {fmt_int(div['teste_positivos'])} atrasos). "
+        "Nada foi embaralhado: embaralhar vazaria o futuro para o "
+        "treino. E o teste **não escolhe nada**: o modelo foi "
+        "selecionado na validação e avaliado no teste uma única "
+        "vez, no final (Correções C1/C2).")
 
+    st.subheader("Seleção do modelo — validação "
+                 f"({div['validacao_periodo']})")
+    st.dataframe(_tabela_resultados(res_val),
+                 use_container_width=True, hide_index=True)
+    st.caption(
+        f"Vencedor: `{m['modelo_escolhido']}` — "
+        f"{m['criterio_escolha'].lower()}.")
+
+    st.subheader(f"Avaliação final — teste ({div['teste_ano']}), "
+                 "uma única vez")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("ROC-AUC (teste)", f"{melhor['roc_auc']:.3f}")
     c2.metric("PR-AUC (teste)", f"{melhor['pr_auc']:.3f}",
@@ -172,27 +215,18 @@ def secao_modelo():
               fmt_pct(melhor["captura_top10"]))
     c4.metric("Captura no top 20% de risco",
               fmt_pct(melhor["captura_top20"]))
-
-    st.subheader("Comparação de modelos no teste (2018)")
-    tabela = resultados[["modelo", "acuracia", "roc_auc", "pr_auc",
-                         "precisao_0.5", "recall_0.5", "f1_0.5",
-                         "captura_top10", "captura_top20"]].copy()
-    tabela.columns = ["Modelo", "Acurácia", "ROC-AUC", "PR-AUC",
-                      "Precisão@0,5", "Recall@0,5", "F1",
-                      "Captura top 10%", "Captura top 20%"]
-    st.dataframe(tabela.style.format(
-        {c: "{:.3f}" for c in tabela.columns[1:7]} |
-        {c: "{:.1%}" for c in tabela.columns[7:]}),
-        use_container_width=True, hide_index=True)
+    st.dataframe(_tabela_resultados(res_teste),
+                 use_container_width=True, hide_index=True)
 
     st.markdown(
         "**Leitura honesta:** a baseline de prever sempre 'não "
-        "atrasa' tem a maior acurácia da tabela (0,906) — e é "
-        "inútil, com recall zero. Com só ~8–9% de atrasos, acurácia "
-        "não mede nada aqui. O modelo escolhido "
-        f"(`{m['modelo_escolhido']}`, por {m['criterio_escolha'].lower()}) "
-        "vale como **fila de prioridade**: ordenando os pedidos pelo "
-        "escore, os 10% de maior risco concentram "
+        f"atrasa' tem a maior acurácia da tabela "
+        f"({baseline['acuracia']:.3f}) — e é inútil, com recall "
+        f"zero. Com só {fmt_pct(prev_teste, 1)} de atrasos no "
+        "teste, acurácia não mede nada aqui. O modelo escolhido "
+        f"(`{m['modelo_escolhido']}`) vale como **fila de "
+        "prioridade**: ordenando os pedidos pelo escore, os 10% "
+        "de maior risco concentram "
         f"**{fmt_pct(melhor['captura_top10'])} de todos os atrasos "
         "reais** (lift de "
         f"{melhor['lift_top10']:.2f}x sobre o aleatório). Ele não é "
@@ -200,6 +234,7 @@ def secao_modelo():
         "operação decidir onde olhar primeiro.")
 
     imp = pd.DataFrame(m["importancia_permutacao"]).head(10)
+    principal = m["importancia_permutacao"][0]["feature"]
     imp = imp.sort_values("importancia_pr_auc")
     fig = px.bar(imp, x="importancia_pr_auc", y="feature",
                  orientation="h",
@@ -209,11 +244,10 @@ def secao_modelo():
                  title="O que mais pesa no modelo (permutation "
                        "importance, top 10)")
     st.plotly_chart(fig, use_container_width=True)
-    st.caption("O prazo prometido é a variável nº 1 — com o sinal "
-               "invertido que a EDA encontrou: prazo curto é promessa "
-               "agressiva (a rota difícil já vem embutida no prazo "
-               "folgado). Depois vêm estado do cliente, mês da compra "
-               "e distância.")
+    st.caption(
+        "Importância calculada na **validação** (mesma disciplina "
+        f"da seleção). A variável nº 1 é `{principal}` — a lista "
+        "completa está no gráfico.")
 
 
 PAGAMENTOS = {"credit_card": "Cartão de crédito", "boleto": "Boleto",
@@ -231,6 +265,17 @@ def secao_simulador():
            "`python src/gerar_agregados_app.py`")
     defaults = carregar_json(PROCESSED / "simulador_defaults.json")
     med = defaults["medianas_treino"]
+    exigir(RAIZ / "models" / "metricas_modelo.json",
+           "`python src/treinar_modelo.py`")
+    metricas = carregar_json(RAIZ / "models" / "metricas_modelo.json")
+    import sklearn
+    if sklearn.__version__ != metricas["sklearn_version"]:
+        st.warning(
+            "O artefato foi serializado com o scikit-learn "
+            f"{metricas['sklearn_version']}, mas este ambiente está "
+            f"com a {sklearn.__version__} — versões diferentes "
+            "podem não conseguir carregar o modelo "
+            "(ver requirements.txt).")
     try:
         modelo = carregar_modelo()
     except Exception as e:  # versão de sklearn, artefato corrompido etc.
@@ -239,22 +284,33 @@ def secao_simulador():
             "(`models/modelo_atraso.joblib`): "
             f"`{type(e).__name__}: {e}`. A causa mais comum é a "
             "versão do scikit-learn: o artefato foi serializado com "
-            "a 1.5.2 e exige `scikit-learn==1.5.2` "
+            f"a {metricas['sklearn_version']} e exige "
+            f"`scikit-learn=={metricas['sklearn_version']}` "
             "(ver requirements.txt).")
         st.stop()
 
+    origem_faixas = ("validação (out–dez/2017)"
+                     if defaults["faixas_risco_origem"] == "validacao"
+                     else defaults["faixas_risco_origem"])
     st.markdown(
         "Monte um pedido hipotético e veja o escore de risco do "
         "modelo da Fase 3 — o artefato treinado, carregado sem "
         "retreinar. Os valores iniciais são as **medianas do "
-        "treino** (o pedido típico de 2016–2017).")
+        "treino** (o pedido típico até set/2017).")
     st.info(
         "**Como ler o resultado:** o modelo foi treinado com pesos "
         "balanceados, então o percentual exibido é um **escore de "
         "risco relativo, não uma probabilidade calibrada**. A "
         "tradução honesta é a faixa: em cada faixa, mostro a taxa "
-        "real de atraso observada nos pedidos de 2018 (o teste) que "
-        "caíram nela.")
+        f"real de atraso observada nos pedidos da {origem_faixas} "
+        "que caíram nela.")
+
+    # Fora do form de propósito: marcar/desmarcar precisa
+    # habilitar/desabilitar os campos de distância na hora.
+    nao_sei_dist = st.checkbox(
+        "Não sei a distância",
+        help="Sem distância, o modelo usa a mediana do treino "
+             "(a flag de ausência faz parte do treino).")
 
     with st.form("simulador"):
         c1, c2, c3 = st.columns(3)
@@ -270,8 +326,7 @@ def secao_simulador():
             "Prazo prometido (dias)", min_value=1.0, max_value=120.0,
             value=float(round(med["prazo_prometido_dias"])), step=1.0)
 
-        c4, c5, c6 = st.columns(3)
-        nao_sei_dist = c4.checkbox("Não sei a distância")
+        c5, c6 = st.columns(2)
         dist_media = c5.number_input(
             "Distância média (km)", min_value=0.0, max_value=20000.0,
             value=float(round(med["distancia_km_media"])),
@@ -353,18 +408,24 @@ def secao_simulador():
             "distancia_km_max": (None if nao_sei_dist
                                  else float(dist_max)),
         }
-        r = prever(modelo, valores, defaults)
+        try:
+            r = prever(modelo, valores, defaults)
+        except ValueError as e:
+            st.error(str(e))
+            st.stop()
         prob = r["probabilidade"]
         cores = {"baixo": "green", "moderado": "orange", "alto": "red"}
         st.metric("Escore de risco do modelo", f"{prob:.1%}")
         st.markdown(
             f"### Risco **:{cores[r['faixa']]}[{r['faixa'].upper()}]**")
         st.markdown(
-            f"Nos pedidos de 2018 que caíram nesta faixa, "
+            f"Nos pedidos da {origem_faixas} que caíram nesta faixa, "
             f"**{fmt_pct(r['taxa_real_faixa'])} atrasaram de fato** — "
             f"contra uma taxa média geral de "
             f"{fmt_pct(defaults['prevalencia_geral'], 2)} "
-            f"({fmt_pct(defaults['prevalencia_teste_2018'], 2)} no "
+            f"({fmt_pct(defaults['prevalencia_validacao'], 2)} na "
+            "validação; "
+            f"{fmt_pct(defaults['prevalencia_teste_2018'], 2)} no "
             "teste de 2018). Use o simulador para comparar cenários "
             "(ex.: o mesmo pedido com prazo curto × folgado), que é "
             "onde o ranking do modelo é confiável.")
@@ -429,8 +490,9 @@ def secao_segmentacao():
         labels={"pedidos": "Pedidos entregues",
                 "taxa_%": "Taxa de atraso (%)",
                 "nome_cluster": "Cluster"},
-        title="627 vendedores elegíveis (≥ 30 pedidos) — volume × "
-              "atraso, cor = cluster, tamanho = receita")
+        title=f"{fmt_int(len(v))} vendedores elegíveis "
+              "(≥ 30 pedidos) — volume × atraso, cor = cluster, "
+              "tamanho = receita")
     st.plotly_chart(fig, use_container_width=True)
 
     perfis = (v.groupby("nome_cluster")
@@ -451,16 +513,30 @@ def secao_segmentacao():
         {"Pedidos (média)": "{:.0f}", "Receita média (R$)": "{:,.0f}",
          "Nota média": "{:.2f}", "Ticket médio (R$)": "{:,.0f}"}),
         use_container_width=True, hide_index=True)
+    grupos = (v.groupby("nome_cluster")
+                .agg(n=("seller_id", "count"),
+                     taxa=("taxa_atraso", "mean"),
+                     pedidos_medios=("pedidos", "mean")))
+    problema = grupos["taxa"].idxmax()
+    eficiente = grupos["taxa"].idxmin()
+    media_elegiveis = v["taxa_atraso"].mean()
     st.markdown(
-        "O cluster **'Alto atraso e pior nota'** (69 vendedores) "
-        "atrasa 17,7% — 2,3x a média dos elegíveis — com volume "
-        "comum (~72 pedidos): é operação, não tamanho, e é onde "
-        "SLA/capacitação rende mais. Na outra ponta, os "
-        "**'Interestaduais eficientes'** (208) vendem longe e têm o "
-        "menor atraso (5,5%): distância sozinha não condena "
-        "ninguém. A silhueta do K-Means (k=5) é **0,200 — baixa**: "
-        "os clusters são segmentos úteis de um contínuo, não tipos "
-        "puros. Detalhes em `output/segmentacao_resultados.md`.")
+        f"O cluster **'{problema}'** "
+        f"({fmt_int(grupos.loc[problema, 'n'])} vendedores) atrasa "
+        f"{fmt_pct(grupos.loc[problema, 'taxa'], 1)} — "
+        f"{grupos.loc[problema, 'taxa'] / media_elegiveis:.1f}x "
+        "a média dos elegíveis — com volume comum "
+        f"(~{grupos.loc[problema, 'pedidos_medios']:.0f} pedidos): "
+        "é operação, não tamanho, e é onde SLA/capacitação rende "
+        "mais. Na outra ponta, os "
+        f"**'{eficiente}'** "
+        f"({fmt_int(grupos.loc[eficiente, 'n'])}) têm o menor "
+        f"atraso ({fmt_pct(grupos.loc[eficiente, 'taxa'], 1)}): "
+        "distância sozinha não condena ninguém. A silhueta do "
+        "K-Means (k=5) é **baixa**: os clusters são segmentos "
+        "úteis de um contínuo, não tipos puros. O valor da "
+        "silhueta e os detalhes estão em "
+        "`output/segmentacao_resultados.md`.")
 
 
 SECOES = {

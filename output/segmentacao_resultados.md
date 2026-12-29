@@ -5,6 +5,13 @@ do zero, outputs salvos). Artefato: `data/processed/vendedores_segmentados.csv`
 (627 linhas: `seller_id`, `cluster`, `nome_cluster` e as 8
 features usadas).
 
+> **Regenerado na Correção C3 (2026-12-29):** `taxa_atraso` agora
+> vem da régua por data da C1 (a `features_pedido` regenerada) e a
+> nota usa a deduplicação única de avaliações
+> (`db.carregar_avaliacoes_unicas`). Os números abaixo são os
+> novos; os da rodada original (régua por timestamp) estão no
+> histórico do Git.
+
 ## Por que vendedores, e não clientes
 
 Recorrência de clientes na base: **3,12%** (2.997 de 96.096
@@ -21,10 +28,11 @@ comportamento repetido e mensurável é o vendedor.
   `receita`, `ticket_medio`, `taxa_atraso`, `nota_media`,
   `frete_medio`, `frete_sobre_preco`, `mesmo_estado`,
   `distancia_media_km`.
-- **Nota:** avaliação mais recente por pedido (critério da
-  Fase 2), restrita a pedidos de **vendedor único** — pedidos
-  multi-vendedor são só 1,3% dos que têm itens (1.278 de
-  98.666), e todos os elegíveis têm nota calculável.
+- **Nota:** avaliação mais recente por pedido (regra única de
+  `db.carregar_avaliacoes_unicas`, com desempate
+  determinístico), restrita a pedidos de **vendedor único** —
+  pedidos multi-vendedor são só 1,3% dos que têm itens (1.278
+  de 98.666), e todos os elegíveis têm nota calculável.
 - **Corte de volume: ≥ 30 pedidos entregues → 627 vendedores
   elegíveis** (21,1% dos 2.970), cobrindo **84,6% dos pedidos
   entregues e 77,1% da receita de itens entregue**. A cauda
@@ -41,13 +49,13 @@ comportamento repetido e mensurável é o vendedor.
 
 | k | silhueta | inércia | menor cluster |
 |---|---|---|---|
-| 3 | 0,178 | 3.584 | 151 |
-| 4 | 0,184 | 3.189 | 77 |
-| **5** | **0,200** | 2.823 | 23 |
-| 6 | 0,193 | 2.540 | 23 |
+| 3 | 0,178 | 3.592 | 155 |
+| 4 | 0,184 | 3.180 | 99 |
+| **5** | **0,201** | 2.815 | 22 |
+| 6 | 0,196 | 2.535 | 22 |
 
 - **k final = 5**: maior silhueta do intervalo e inércia ainda
-  caindo de forma relevante até ele. **Silhueta de 0,200 é
+  caindo de forma relevante até ele. **Silhueta de 0,201 é
   baixa** — comportamento de vendedor é um contínuo; os clusters
   são segmentos úteis para priorizar ação, não "tipos puros".
 
@@ -55,32 +63,35 @@ comportamento repetido e mensurável é o vendedor.
 
 | Cluster | n | Pedidos | Receita (R$) | Atraso | Nota | Ticket (R$) | Frete/preço | Frete médio (R$) | Mesmo estado | Distância (km) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Locais de ticket baixo e frete pesado | 203 | 70,3 | 4.973,79 | 6,2% | 4,25 | 80,55 | 31,2% | 17,06 | 48,4% | 474 |
-| Alto atraso e pior nota | 69 | 71,8 | 7.827,89 | 17,7% | 3,65 | 117,71 | 23,6% | 19,82 | 40,4% | 543 |
-| Interestaduais eficientes | 208 | 73,3 | 10.067,33 | 5,5% | 4,22 | 149,09 | 20,6% | 22,81 | 15,7% | 753 |
-| Grandes vendedores | 124 | 363,7 | 42.655,86 | 8,2% | 4,14 | 136,32 | 20,5% | 19,26 | 40,2% | 550 |
-| Premium de ticket alto | 23 | 91,0 | 55.028,08 | 7,1% | 4,27 | 707,35 | 7,0% | 43,62 | 26,2% | 750 |
+| Locais de ticket baixo e frete pesado | 203 | 70,2 | 4.874,99 | 5,0% | 4,23 | 78,70 | 31,5% | 16,98 | 48,5% | 473 |
+| Alto atraso e pior nota | 83 | 67,1 | 8.537,11 | 15,2% | 3,72 | 136,32 | 22,2% | 21,44 | 36,0% | 587 |
+| Interestaduais eficientes | 189 | 71,8 | 10.035,94 | 4,1% | 4,25 | 149,28 | 20,5% | 22,90 | 15,3% | 756 |
+| Grandes vendedores | 130 | 355,8 | 41.365,57 | 6,8% | 4,14 | 133,80 | 20,8% | 19,15 | 39,6% | 553 |
+| Premium de ticket alto | 22 | 91,6 | 55.739,13 | 5,3% | 4,31 | 716,26 | 6,6% | 41,98 | 27,2% | 735 |
 
 Leitura em uma linha por cluster:
 
 - **Locais de ticket baixo e frete pesado (203):** vendem perto
-  e barato, atrasam pouco (6,2%) e são bem avaliados — o
-  problema é o frete comer 31,2% do preço. Questão de margem,
+  e barato, atrasam pouco (5,0%) e são bem avaliados — o
+  problema é o frete comer 31,5% do preço. Questão de margem,
   não de entrega.
-- **Alto atraso e pior nota (69):** o cluster-problema — atraso
-  de 17,7% (2,3x a média dos elegíveis, 7,7%) e a pior nota
-  (3,65). Volume comum (~72 pedidos): é operação, não tamanho.
-  Onde SLA/capacitação rende mais.
-- **Interestaduais eficientes (208):** o maior grupo vende
-  longe (753 km, 15,7% no mesmo estado) e tem o **menor atraso
-  (5,5%)** — distância sozinha não condena ninguém (conversa
-  com a Fase 2: correlação distância × atraso fraca).
-- **Grandes vendedores (124):** a espinha dorsal (média de 364
-  pedidos, R$ 42,7 mil de receita). Atraso de 8,2%: em volume
+- **Alto atraso e pior nota (83):** o cluster-problema — atraso
+  de 15,2% (2,4x a média dos elegíveis, 6,5%) e a pior nota
+  (3,72). Volume comum (~67 pedidos): é operação, não tamanho.
+  Onde SLA/capacitação rende mais. Cresceu em relação à rodada
+  antiga (69 vendedores, 17,7%): com a régua por data, parte
+  dos "atrasos" de outros clusters era entrega no dia prometido
+  e o grupo-problema se redesenhou — a leitura não muda.
+- **Interestaduais eficientes (189):** vendem longe (756 km,
+  15,3% no mesmo estado) e têm o **menor atraso (4,1%)** —
+  distância sozinha não condena ninguém (conversa com a
+  Fase 2: correlação distância × atraso fraca).
+- **Grandes vendedores (130):** a espinha dorsal (média de 356
+  pedidos, R$ 41,4 mil de receita). Atraso de 6,8%: em volume
   absoluto, é deles que sai a maior quantidade de atrasos.
-- **Premium de ticket alto (23):** poucos e ricos — ticket de
-  R$ 707,35 e a maior receita média (R$ 55,0 mil) com ~91
-  pedidos. Frete alto em reais (R$ 43,62/item), mas só 7,0% do
+- **Premium de ticket alto (22):** poucos e ricos — ticket de
+  R$ 716,26 e a maior receita média (R$ 55,7 mil) com ~92
+  pedidos. Frete alto em reais (R$ 41,98/item), mas só 6,6% do
   preço. Conta-chave, não prateleira.
 
 ## Limitações

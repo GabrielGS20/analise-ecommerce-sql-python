@@ -1,10 +1,13 @@
 {
   "pedidos_entregues": 96476,
-  "atrasos": 7827,
-  "taxa_atraso": 0.08112898544715784,
-  "receita_itens": 13220895.110000003,
-  "ticket_medio": 137.03817643766328,
-  "nota_no_prazo": 4.293859450140641,
-  "nota_atrasado": 2.5653876272513703,
-  "pedidos_avaliados": 95830
+  "atrasos": 6535,
+  "taxa_atraso": 0.06773705377503213,
+  "receita_itens": 13220895.110000001,
+  "ticket_medio": 137.03817643766325,
+  "nota_no_prazo": 4.290135050532153,
+  "nota_atrasado": 2.270918207458477,
+  "pedidos_avaliados": 95830,
+  "taxa_atraso_mesmo_estado": 0.04504582396679924,
+  "taxa_atraso_interestadual": 0.0804817248858817,
+  "spearman_distancia_atraso": 0.06939366981911878
 }

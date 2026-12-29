@@ -101,6 +101,37 @@ class TestMontarEntradaSimulador:
         assert entrada.loc[0, "distancia_km_media"] == 100.0
         assert entrada.loc[0, "distancia_ausente"] == 0
 
+    # Validações de entrada do simulador (Correção C3): valor
+    # impossível é erro amigável, não previsão sobre lixo.
+    def test_distancia_negativa_levanta_erro(self, defaults_simulador):
+        with pytest.raises(ValueError, match="distância"):
+            montar_entrada({"distancia_km_media": -10.0},
+                           defaults_simulador)
+
+    def test_distancia_maxima_menor_que_a_media_levanta_erro(
+            self, defaults_simulador):
+        with pytest.raises(ValueError, match="máxima"):
+            montar_entrada(
+                {"distancia_km_media": 500.0, "distancia_km_max": 100.0},
+                defaults_simulador)
+
+    def test_so_media_informada_ajusta_a_maxima(self, defaults_simulador):
+        entrada = montar_entrada(
+            {"distancia_km_media": 300.0, "distancia_km_max": None},
+            defaults_simulador)
+        assert entrada.loc[0, "distancia_km_max"] == 300.0
+        assert entrada.loc[0, "distancia_ausente"] == 0
+
+    def test_valor_total_zero_levanta_erro(self, defaults_simulador):
+        with pytest.raises(ValueError, match="valor total"):
+            montar_entrada({"valor_total": 0.0}, defaults_simulador)
+
+    def test_mais_vendedores_que_itens_levanta_erro(
+            self, defaults_simulador):
+        with pytest.raises(ValueError, match="vendedores"):
+            montar_entrada({"qtd_itens": 1, "qtd_vendedores": 2},
+                           defaults_simulador)
+
 
 @pytest.fixture()
 def banco_mini(tmp_path):

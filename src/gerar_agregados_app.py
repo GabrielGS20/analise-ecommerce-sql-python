@@ -21,10 +21,12 @@ os produz, a partir das fontes de cada fase:
   extraída de ``output/previsao_resultados.md`` (o arquivo-fonte
   da Fase 4; nada é digitado na mão aqui).
 - ``simulador_defaults.json`` — medianas e modas do TREINO
-  (≤ 2017) para os defaults do simulador, opções reais das
-  categóricas e as faixas de risco do modelo, ancoradas na taxa
-  real de atraso observada no teste de 2018 em cada faixa de
-  probabilidade prevista (ver ``faixa_risco`` no app).
+  (até set/2017, o split exato da Fase 3) para os defaults do
+  simulador, opções reais das categóricas e as faixas de risco
+  do modelo, copiadas de ``models/metricas_modelo.json``, onde
+  foram ancoradas na taxa real de atraso da VALIDAÇÃO
+  (out–dez/2017) em cada faixa de probabilidade prevista
+  (ver ``faixa_risco`` no app; Correção C3).
 
 Uso:
     python src/gerar_agregados_app.py
@@ -40,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from db import conectar  # noqa: E402
+from db import carregar_avaliacoes_unicas, conectar  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 PROCESSED = RAIZ / "data" / "processed"
@@ -65,13 +67,22 @@ def carregar_features(con):
 
 
 def gerar_kpis(con, f):
-    """KPIs da visão geral + notas (avaliação mais recente/pedido)."""
-    av = pd.read_sql_query(
-        "SELECT order_id, nota, data_criacao FROM avaliacoes", con)
-    av = (av.sort_values("data_criacao")
-            .drop_duplicates("order_id", keep="last"))
+    """KPIs da visão geral + notas (avaliação mais recente/pedido).
+
+    A deduplicação de avaliações é a regra única de
+    ``db.carregar_avaliacoes_unicas`` (Correção C3) — a medição
+    de atribuição mostrou que o desempate determinístico novo
+    muda a nota média em menos de 0,001: toda a diferença de
+    nota em relação aos agregados antigos vem da régua de
+    atraso por data (Correção C1), não da deduplicação.
+    """
+    av = carregar_avaliacoes_unicas(con)
     fn = f.merge(av[["order_id", "nota"]], on="order_id", how="left")
     notas = fn.dropna(subset=["nota"]).groupby("atrasado")["nota"].mean()
+    por_estado_rel = f.dropna(subset=["mesmo_estado"]).groupby(
+        "mesmo_estado")["atrasado"].mean()
+    dist_valida = f[f["distancia_km_media"].notna()
+                    & (f["distancia_km_media"] <= DIST_MAX_KM)]
     kpis = {
         "pedidos_entregues": int(len(f)),
         "atrasos": int(f["atrasado"].sum()),
@@ -81,6 +92,11 @@ def gerar_kpis(con, f):
         "nota_no_prazo": float(notas.loc[0]),
         "nota_atrasado": float(notas.loc[1]),
         "pedidos_avaliados": int(fn["nota"].notna().sum()),
+        "taxa_atraso_mesmo_estado": float(por_estado_rel.loc[1.0]),
+        "taxa_atraso_interestadual": float(por_estado_rel.loc[0.0]),
+        "spearman_distancia_atraso": float(
+            dist_valida["distancia_km_media"].corr(
+                dist_valida["atrasado"], method="spearman")),
     }
     (PROCESSED / "agregados_kpis.json").write_text(
         json.dumps(kpis, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -102,7 +118,11 @@ def gerar_atraso_distancia(f):
     bins = [0, 100, 300, 500, 1000, 1500, 2000, 3000, 4500]
     rotulos = ["até 100", "100–300", "300–500", "500–1.000", "1.000–1.500",
                "1.500–2.000", "2.000–3.000", "3.000–4.500"]
-    d["faixa"] = pd.cut(d["distancia_km_media"], bins=bins, labels=rotulos)
+    # include_lowest: distância de 0,0 km (vendedor e cliente no
+    # mesmo prefixo de CEP) entra na primeira faixa em vez de
+    # ficar de fora do corte (Correção C3).
+    d["faixa"] = pd.cut(d["distancia_km_media"], bins=bins,
+                        labels=rotulos, include_lowest=True)
     g = (d.groupby("faixa", observed=True)["atrasado"]
            .agg(["size", "mean"])
            .rename(columns={"size": "pedidos", "mean": "taxa_atraso"})
@@ -119,7 +139,7 @@ def gerar_demanda(con):
     receita = itens.groupby("order_id")["preco"].sum().rename("receita_pedido")
     pedidos = pedidos.merge(receita, on="order_id", how="left")
     pedidos["semana"] = (pedidos.data_compra.dt.to_period("W")
-                          .apply(lambda r: r.start_time))
+                          .dt.start_time)
     semanal = (pedidos.groupby("semana")
                       .agg(pedidos=("order_id", "count"),
                            receita=("receita_pedido", "sum"))
@@ -170,13 +190,46 @@ def gerar_metricas_previsao():
 
 
 def gerar_defaults_simulador(f):
-    """Medianas/modas do treino + faixas de risco ancoradas no teste."""
+    """Medianas/modas do treino + faixas de risco vindas da C2.
+
+    O recorte de treino é EXATAMENTE o split da Fase 3
+    (``treinar_modelo.preparar``): compras até set/2017. A
+    definição de ``distancia_ausente`` também espelha a do
+    treino: distância > 4.500 km vira NaN nas duas colunas e a
+    flag marca a ausência da distância MÉDIA.
+
+    As faixas de risco NÃO são recalculadas aqui: desde a
+    Correção C2 elas são ancoradas na validação (out–dez/2017)
+    por ``treinar_modelo.py`` e gravadas em
+    ``models/metricas_modelo.json`` — este script só as copia
+    (sem carregar o ``.joblib`` nem rodar ``predict_proba``).
+    O modelo foi treinado com pesos balanceados, então a
+    probabilidade é um escore de risco relativo (não calibrado);
+    as faixas são a âncora empírica que traduz o escore para a
+    taxa observada na validação.
+    """
     d = f.copy()
     for col in ("distancia_km_media", "distancia_km_max"):
         d.loc[d[col] > DIST_MAX_KM, col] = np.nan
     d["distancia_ausente"] = d["distancia_km_media"].isna().astype(int)
-    treino = d[d["ano_compra"] <= 2017]
-    teste = d[d["ano_compra"] == 2018]
+    treino = d[(d["ano_compra"] < 2017)
+               | ((d["ano_compra"] == 2017) & (d["mes_compra"] <= 9))]
+    validacao = d[(d["ano_compra"] == 2017) & (d["mes_compra"] >= 10)]
+    teste = d[d["ano_compra"] >= 2018]
+
+    metricas = json.loads(
+        (RAIZ / "models" / "metricas_modelo.json").read_text(
+            encoding="utf-8"))
+    faixas = [{
+        "faixa": fx["faixa"],
+        "limiar_inferior": fx["limiar_inferior"],
+        # No JSON do modelo, a faixa "alto" é aberta (null);
+        # no simulador o teto é 1.0.
+        "limiar_superior": (1.0 if fx["limiar_superior"] is None
+                            else fx["limiar_superior"]),
+        "taxa_real_validacao": fx["taxa_real_validacao"],
+        "pedidos_validacao": fx["pedidos_validacao"],
+    } for fx in metricas["faixas_risco"]]
 
     defaults = {
         "medianas_treino": {c: float(treino[c].median())
@@ -191,29 +244,11 @@ def gerar_defaults_simulador(f):
                 d["pagamento_principal"].unique().tolist()),
         },
         "prevalencia_geral": float(d["atrasado"].mean()),
+        "prevalencia_validacao": float(validacao["atrasado"].mean()),
         "prevalencia_teste_2018": float(teste["atrasado"].mean()),
+        "faixas_risco": faixas,
+        "faixas_risco_origem": metricas["faixas_risco_origem"],
     }
-
-    # Faixas de risco: limiares sobre a probabilidade prevista e a
-    # taxa REAL de atraso de cada faixa no teste de 2018. O modelo
-    # foi treinado com pesos balanceados, então a probabilidade é
-    # um escore de risco relativo (não calibrado); as faixas são a
-    # âncora empírica que traduz o escore para taxa observada.
-    import joblib
-    modelo = joblib.load(RAIZ / "models" / "modelo_atraso.joblib")
-    prob = modelo.predict_proba(teste[FEATURES])[:, 1]
-    t = pd.DataFrame({"prob": prob, "atrasado": teste["atrasado"].values})
-    faixas = []
-    for nome, lo, hi in [("baixo", 0.0, 0.20), ("moderado", 0.20, 0.50),
-                         ("alto", 0.50, 1.01)]:
-        parte = t[(t["prob"] > lo) & (t["prob"] <= hi)] if lo > 0 else \
-            t[t["prob"] <= hi]
-        faixas.append({
-            "faixa": nome, "limiar_inferior": lo, "limiar_superior": min(hi, 1.0),
-            "taxa_real_teste_2018": float(parte["atrasado"].mean()),
-            "pedidos_teste_2018": int(len(parte)),
-        })
-    defaults["faixas_risco"] = faixas
     (PROCESSED / "simulador_defaults.json").write_text(
         json.dumps(defaults, ensure_ascii=False, indent=2), encoding="utf-8")
     return defaults
@@ -236,8 +271,9 @@ def main():
                 f"{kpis['nota_atrasado']:.2f}")
     logger.info(f"Demanda: {len(serie)} semanas, previsão média "
                 f"{prev['previsao'].mean():.0f}/semana")
-    logger.info("Faixas de risco (taxa real no teste 2018): "
-                + ", ".join(f"{x['faixa']}={x['taxa_real_teste_2018']:.1%}"
+    logger.info("Faixas de risco (taxa real na validação, via "
+                "metricas_modelo.json): "
+                + ", ".join(f"{x['faixa']}={x['taxa_real_validacao']:.1%}"
                             for x in defaults["faixas_risco"]))
     logger.info("Agregados gerados em data/processed/")
 

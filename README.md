@@ -331,23 +331,26 @@ vezes), o que inviabiliza RFM/churn. Base por vendedor sobre
 pedidos entregues, com **corte de ≥ 30 pedidos → 627
 vendedores elegíveis** (84,6% dos pedidos e 77,1% da receita
 entregue). K-Means com log1p + StandardScaler, seed 42;
-**k = 5 pela maior silhueta** do intervalo 3–6 (**0,200 —
+**k = 5 pela maior silhueta** do intervalo 3–6 (**0,201 —
 baixa**: comportamento é um contínuo, e os clusters são
 segmentos de trabalho, não tipos puros):
 
 | Cluster | n | Atraso | Nota | Ticket |
 |---|---|---|---|---|
-| Locais de ticket baixo e frete pesado | 203 | 6,2% | 4,25 | R$ 80,55 |
-| Alto atraso e pior nota | 69 | **17,7%** | **3,65** | R$ 117,71 |
-| Interestaduais eficientes | 208 | **5,5%** | 4,22 | R$ 149,09 |
-| Grandes vendedores | 124 | 8,2% | 4,14 | R$ 136,32 |
-| Premium de ticket alto | 23 | 7,1% | 4,27 | **R$ 707,35** |
+| Locais de ticket baixo e frete pesado | 203 | 5,0% | 4,23 | R$ 78,70 |
+| Alto atraso e pior nota | 83 | **15,2%** | **3,72** | R$ 136,32 |
+| Interestaduais eficientes | 189 | **4,1%** | 4,25 | R$ 149,28 |
+| Grandes vendedores | 130 | 6,8% | 4,14 | R$ 133,80 |
+| Premium de ticket alto | 22 | 5,3% | 4,31 | **R$ 716,26** |
 
 Artefato: `data/processed/vendedores_segmentados.csv` (627
 linhas, versionado). Os dois achados que se conversam: existe
-um grupo pequeno e claramente problemático (69 vendedores com
-17,7% de atraso) — e vender longe **não** implica atrasar: os
-interestaduais (753 km em média) têm o menor atraso de todos.
+um grupo pequeno e claramente problemático (83 vendedores com
+15,2% de atraso) — e vender longe **não** implica atrasar: os
+interestaduais (756 km em média) têm o menor atraso de todos.
+(Tabela regenerada na Correção C3, já com a régua de atraso
+por data da C1; os valores originais, da régua por timestamp,
+estão no histórico do Git.)
 
 ## Fase 5 — Dashboard Streamlit
 
@@ -366,11 +369,14 @@ As cinco seções, cada uma lendo o arquivo-fonte da sua fase
 (nenhum número de resultado é digitado na mão no app):
 
 - **Visão geral** — KPIs (96.476 pedidos entregues, receita de
-  R$ 13,22 mi, ticket de R$ 137,04, atraso de 8,11%, nota 4,29
-  no prazo × 2,57 atrasado) e os gráficos da EDA (atraso por
+  R$ 13,22 mi, ticket de R$ 137,04, atraso de 6,77%, nota 4,29
+  no prazo × 2,27 atrasado) e os gráficos da EDA (atraso por
   estado e por faixa de distância), dos agregados leves
   gerados por `src/gerar_agregados_app.py` em
   `data/processed/` — o app não carrega o banco de ~114 MB.
+  Nenhuma legenda do app traz número digitado na mão: taxas
+  por estado, mesmo estado × interestadual e o Spearman
+  distância × atraso são lidos dos agregados (Correção C3).
 - **Modelo de atraso** — métricas lidas de
   `models/metricas_modelo.json`: ROC-AUC 0,628, PR-AUC 0,122
   (baseline 0,077), captura de 18,7% dos atrasos no top 10% de
@@ -387,16 +393,20 @@ As cinco seções, cada uma lendo o arquivo-fonte da sua fase
   na Fase 1). Como o modelo foi treinado com pesos
   balanceados, o percentual exibido é um **escore de risco
   relativo, não probabilidade calibrada** — a tradução é a
-  faixa de risco, ancorada na taxa real de atraso do teste de
-  2018 em cada faixa de escore: **baixo (≤ 0,20) → 3,7%;
-  moderado (0,20–0,50) → 8,3%; alto (> 0,50) → 16,6%**
-  (defaults gerados na Fase 5; a Correção C3 os regenera com
-  as faixas ancoradas na validação da C2). Cenários de
-  sanidade com o modelo retreinado na C2: o pedido típico
-  marca ~26%; um cenário fácil (SP, mesmo estado, prazo de
-  30 dias, 100 km) marca ~29%; um difícil (AL, interestadual,
-  prazo de 7 dias, 2.500 km) marca **~84%** (alto) — a escala
-  de escores subiu com o retreino, sem mudar a ordenação.
+  faixa de risco, ancorada na taxa real de atraso da
+  **validação** (out–dez/2017) em cada faixa de escore:
+  **baixo (≤ 0,20) → 5,1%; moderado (0,20–0,50) → 8,0%;
+  alto (> 0,50) → 13,9%** (defaults regenerados na Correção
+  C3, copiando as faixas de `models/metricas_modelo.json` —
+  sem carregar o modelo nem rodar `predict_proba`).
+  Cenários de sanidade com o modelo retreinado na C2: o
+  pedido típico marca ~27%; um cenário fácil (SP, mesmo
+  estado, prazo de 30 dias, 100 km) marca ~29%; um difícil
+  (AL, interestadual, prazo de 7 dias, 2.500 km) marca
+  **~84%** (alto) — a escala de escores subiu com o retreino,
+  sem mudar a ordenação. Entradas impossíveis (distância
+  negativa, mais vendedores que itens, valor ≤ 0) são
+  rejeitadas com mensagem amigável, não previstas.
 - **Previsão de demanda** — série semanal + previsão de 8
   semanas e a tabela do backtest da Fase 4, com a ressalva do
   colapso do registro em ago/2018.
@@ -545,6 +555,47 @@ separou os papéis:
   probabilidade calibrada, e os defaults/faixas exibidos pelo
   app são regenerados na C3.
 
+## Correção C3 — agregados, segmentação e app na régua nova
+
+Terceira etapa do plano de correção: tudo que o app mostra
+foi regenerado sobre a régua por data (C1) e o desenho
+treino/validação/teste (C2).
+
+- **Agregados refeitos** (`src/gerar_agregados_app.py`):
+  96.476 pedidos, 6.535 atrasos (6,77%), nota 4,29 no prazo ×
+  **2,27** atrasado (a nota do atrasado "melhorou" no papel
+  porque saíram dela os 1.292 entregues no dia prometido, de
+  nota alta). O JSON de KPIs ganhou as taxas mesmo estado
+  (4,5%) × interestadual (8,0%) e o Spearman distância ×
+  atraso (+0,069) — o app parou de ter número de resultado
+  digitado na mão nas legendas. A faixa de distância passou a
+  incluir os pedidos de 0,0 km (+23 pedidos no gráfico).
+- **Deduplicação de avaliações virou regra única**:
+  `db.carregar_avaliacoes_unicas` (a mais recente por pedido,
+  com desempate determinístico por data de criação, data de
+  resposta e `review_id`) substituiu as cópias inline que
+  existiam no gerador de agregados e no notebook de
+  segmentação — e é a mesma função que a futura análise de
+  comentários (Fase 8) vai usar. Medição de atribuição: o
+  desempate novo muda a nota média em menos de 0,001; toda a
+  diferença de nota vem da régua nova, não da deduplicação.
+- **Defaults do simulador alinhados ao treino da C2**
+  (medidas até set/2017, `distancia_ausente` com a mesma
+  definição de `treinar_modelo.preparar`) e faixas de risco
+  copiadas de `models/metricas_modelo.json` (validação:
+  5,1% / 8,0% / 13,9%). A seção do modelo no app mostra as
+  duas tabelas — seleção na validação e avaliação final no
+  teste — sem usar o alias antigo `resultados`.
+- **Segmentação regenerada** (notebook 04 executado do zero):
+  mesmos 627 elegíveis; o cluster-problema redesenhou para
+  **83 vendedores com 15,2% de atraso e nota 3,72** (antes:
+  69 com 17,7% e 3,65); silhueta de k=5 praticamente igual
+  (0,201). Detalhes em `output/segmentacao_resultados.md`.
+- **Simulador com validações**: distância negativa/infinita,
+  máxima menor que a média, mais vendedores que itens e
+  valor ≤ 0 viram erro amigável; informar só a distância
+  média ajusta a máxima automaticamente.
+
 ## Limitações
 
 Registro consolidado e honesto do que este projeto é — e do que
@@ -576,7 +627,7 @@ ele não é:
   deploy público. Uma versão pública leria só os agregados
   versionados e o modelo, sem o banco.
 - **Segmentação de vendedores é descritiva.** O K-Means da
-  Fase 4 teve silhueta de 0,200 (baixa): os 5 perfis são
+  Fase 4 teve silhueta de 0,201 (baixa): os 5 perfis são
   segmentos de um contínuo, úteis para conversa de negócio,
   não "tipos puros" de vendedor.
 

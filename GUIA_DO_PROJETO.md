@@ -345,9 +345,9 @@ Os pontos que um entrevistador técnico vai sondar:
   clusters descrevem o núcleo do marketplace, e a cauda
   ocasional fica fora de propósito, documentado.
 - **Como o k foi escolhido?** Testando k de 3 a 6 com
-  silhueta e inércia: k = 5 tem a maior silhueta (0,200) e a
+  silhueta e inércia: k = 5 tem a maior silhueta (0,201) e a
   inércia ainda cai bem até ele. E a honestidade que vem
-  junto: **0,200 é silhueta baixa** — comportamento é um
+  junto: **0,201 é silhueta baixa** — comportamento é um
   contínuo, então os clusters são segmentos úteis para
   priorizar ação, não "tipos puros". Se uma segmentação
   comportamental te mostrar 0,6, desconfie de vazamento.
@@ -360,25 +360,35 @@ Os pontos que um entrevistador técnico vai sondar:
   máximo de 1.819).
 - **O que cada cluster significa (a leitura de negócio):**
   *Locais de ticket baixo e frete pesado* (203): vendem perto
-  e barato, atrasam pouco (6,2%) — o problema é o frete comer
-  31,2% do preço. *Alto atraso e pior nota* (69): o grupo a
-  agir — 17,7% de atraso (2,3x a média) e nota 3,65, com
+  e barato, atrasam pouco (5,0%) — o problema é o frete comer
+  31,5% do preço. *Alto atraso e pior nota* (83): o grupo a
+  agir — 15,2% de atraso (2,4x a média) e nota 3,72, com
   volume comum, ou seja, é operação e não tamanho.
-  *Interestaduais eficientes* (208): vendem a 753 km em média
-  e têm o **menor** atraso (5,5%) — a prova de que distância
+  *Interestaduais eficientes* (189): vendem a 756 km em média
+  e têm o **menor** atraso (4,1%) — a prova de que distância
   sozinha não condena (a Fase 2 já mostrava correlação fraca).
-  *Grandes vendedores* (124): média de 364 pedidos; atraso de
-  8,2% que, em volume absoluto, gera a maior parte dos
-  atrasos. *Premium de ticket alto* (23): ticket de R$ 707 e
-  a maior receita média (R$ 55 mil) — conta-chave.
+  *Grandes vendedores* (130): média de 356 pedidos; atraso de
+  6,8% que, em volume absoluto, gera a maior parte dos
+  atrasos. *Premium de ticket alto* (22): ticket de R$ 716 e
+  a maior receita média (R$ 56 mil) — conta-chave.
+  (Números da regeneração da Correção C3, com a régua de
+  atraso por data; na rodada original o cluster-problema
+  tinha 69 vendedores e 17,7% — a leitura de negócio não
+  mudou, o grupo só se redesenhou.)
 - **Tratamentos sondáveis:** nota é a avaliação mais recente
-  por pedido (Fase 2) restrita a pedidos de vendedor único —
-  atribuir a nota de um pedido multi-vendedor a todos eles
-  misturaria responsabilidade (custo: só 1,3% dos pedidos
-  têm mais de um vendedor). Um vendedor sem distância média
-  (CEPs sem geo da Fase 1) teve a feature imputada pela
-  mediana dos elegíveis, registrado. E a nota entra como
-  **retrato** do cluster, não como causa de nada.
+  por pedido restrita a pedidos de vendedor único — atribuir
+  a nota de um pedido multi-vendedor a todos eles misturaria
+  responsabilidade (custo: só 1,3% dos pedidos têm mais de um
+  vendedor). Desde a Correção C3 essa deduplicação é **uma
+  função só** (`db.carregar_avaliacoes_unicas`, com desempate
+  determinístico), usada pelo notebook, pelos agregados do
+  app e — quando existir — pela análise de comentários da
+  Fase 8: é o tipo de preparo que evita três lugares do
+  projeto divergirem sobre "qual é a nota deste pedido". Um
+  vendedor sem distância média (CEPs sem geo da Fase 1) teve
+  a feature imputada pela mediana dos elegíveis, registrado.
+  E a nota entra como **retrato** do cluster, não como causa
+  de nada.
 
 ## 13. Fase 5: o que você precisa saber defender
 
@@ -405,12 +415,16 @@ análise:
   embora a taxa real de atraso seja 6,77%. O escore é um
   **ranking de risco relativo**, não probabilidade calibrada.
   A tradução honesta é a **faixa de risco**, ancorada numa
-  taxa real observada para cada faixa de escore: os defaults
-  atuais do app ainda são os da Fase 5 (teste de 2018: baixo
-  ≤ 0,20 → 3,7%; moderado → 8,3%; alto > 0,50 → 16,6%) e a
-  Correção C3 os regenera com as faixas da **validação**
-  calculadas na C2 (5,1% → 8,0% → 13,9%). Se um entrevistador
-  perguntar "como você calibraria?", a resposta é:
+  taxa real observada para cada faixa de escore: desde a
+  Correção C3 os defaults do app trazem as faixas da
+  **validação** calculadas na C2 (baixo ≤ 0,20 → 5,1%;
+  moderado → 8,0%; alto > 0,50 → 13,9%), copiadas de
+  `models/metricas_modelo.json` pelo gerador de agregados —
+  sem carregar o modelo nem rodar `predict_proba` para isso
+  (na Fase 5 original a âncora era o teste de 2018: 3,7% →
+  8,3% → 16,6%; usar o teste como âncora era parte do
+  problema que a C2 corrigiu). Se um entrevistador perguntar
+  "como você calibraria?", a resposta é:
   `CalibratedClassifierCV` (Platt/isotônica) ajustado num
   conjunto de calibração posterior ao treino — registrado
   como evolução, não fingido como feito.
@@ -428,9 +442,17 @@ análise:
   para o modelo brilhar. Daí o usuário mexe numa variável por
   vez e vê o efeito — que é o uso real da ferramenta
   (comparar cenários: prazo curto × folgado, perto × longe).
-  Cenários de referência: típico 19,7%; fácil (SP, mesmo
-  estado, 30 dias, 100 km) 18,0%; difícil (AL, interestadual,
-  7 dias, 2.500 km) 79,6%.
+  Cenários de referência (modelo da C2, defaults da C3):
+  típico ~27%; fácil (SP, mesmo estado, 30 dias, 100 km)
+  ~29%; difícil (AL, interestadual, 7 dias, 2.500 km) ~84%.
+- **O simulador valida a entrada?** Desde a Correção C3,
+  sim: distância negativa ou infinita, distância máxima
+  menor que a média, mais vendedores que itens e valor total
+  ≤ 0 levantam `ValueError` com mensagem amigável, que o app
+  exibe em vez de prever sobre entrada impossível. Informar
+  só a distância média ajusta a máxima para o mesmo valor
+  (pedido de um vendedor só). Antes, esses casos ou quebravam
+  o modelo ou geravam previsão silenciosamente errada.
 - **E o problema de versão do scikit-learn?** O achado de
   engenharia da fase: o artefato foi serializado com o
   **sklearn 1.5.2** (a versão fica gravada no pickle,

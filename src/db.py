@@ -14,10 +14,18 @@ Uso:
     from db import conectar, DB_PATH
     conexao = conectar()                 # leitura e escrita
     conexao = conectar(somente_leitura=True)  # nao altera o banco
+
+Tambem mora aqui a regra unica de deduplicacao de avaliacoes
+(``carregar_avaliacoes_unicas``): antes ela vivia copiada em
+``gerar_agregados_app.py`` e no notebook de segmentacao, com
+desempates diferentes; desde a Correcao C3 ha uma so
+implementacao, reutilizada tambem pela futura Fase 8.
 """
 
 import sqlite3
 from pathlib import Path
+
+import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
@@ -36,3 +44,29 @@ def conectar(somente_leitura: bool = False) -> sqlite3.Connection:
 def caminho_banco() -> Path:
     """Devolve o caminho do arquivo do banco (util em mensagens)."""
     return DB_PATH
+
+
+def carregar_avaliacoes_unicas(conexao, incluir_comentarios: bool = False):
+    """Uma avaliacao por pedido: a mais recente (regra unica).
+
+    A base tem pedidos com mais de uma avaliacao; o projeto usa
+    sempre a mais recente. O desempate e deterministico: ordena
+    por (``data_criacao``, ``data_resposta``, ``review_id``) com
+    nulos primeiro (ordenacao estavel, ``mergesort``) e fica com
+    a ULTIMA linha de cada ``order_id``.
+
+    Colunas devolvidas: ``review_id``, ``order_id``, ``nota``,
+    ``data_criacao``, ``data_resposta`` — mais ``titulo_comentario``
+    e ``mensagem_comentario`` se ``incluir_comentarios`` (o texto
+    so e carregado por quem precisa dele, ex.: a Fase 8).
+    """
+    colunas = ["review_id", "order_id", "nota", "data_criacao",
+               "data_resposta"]
+    if incluir_comentarios:
+        colunas += ["titulo_comentario", "mensagem_comentario"]
+    av = pd.read_sql_query(
+        f"SELECT {', '.join(colunas)} FROM avaliacoes", conexao)
+    av = (av.sort_values(["data_criacao", "data_resposta", "review_id"],
+                         na_position="first", kind="mergesort")
+            .drop_duplicates("order_id", keep="last"))
+    return av

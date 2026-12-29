@@ -602,9 +602,6 @@ def main():
         "features_categoricas": FEATURES_CATEGORICAS,
         "resultados_validacao": resultados_validacao,
         "resultados_teste": resultados_teste,
-        # Alias temporário (até a Correção C3): o app da Fase 5 lê
-        # "resultados" esperando baseline + modelo escolhido.
-        "resultados": resultados_teste,
         "matriz_confusao_melhor": {
             "vn": matriz[0][0],
             "fp": matriz[0][1],

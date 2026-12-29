@@ -107,7 +107,8 @@ o resultado. Definir a métrica antes de calcular é decisão de negócio.
 ## 9. Fase 1: o que você precisa saber defender
 
 A Fase 1 preparou a base do modelo de previsão de atraso
-(`features_pedido`: 96.476 pedidos entregues, 7.827 atrasados).
+(`features_pedido`: 96.476 pedidos entregues, 6.535 atrasados
+na régua por data da Correção C1).
 Quatro decisões são as que um entrevistador técnico vai sondar:
 
 - **O que é vazamento de dados (leakage) — e como foi evitado:**
@@ -146,22 +147,22 @@ A EDA (`notebooks/01_eda.ipynb`) testou hipóteses sobre o atraso
 antes de qualquer modelo. Os 3 achados que importam:
 
 - **O atraso é geográfico — esse é o achado nº 1.** Estado do
-  cliente: AL 23,93%, MA 19,67% contra SP 5,89% e PR 5,00%
+  cliente: AL 21,41%, MA 17,43% contra SP 4,49% e PR 4,04%
   (mínimo de 100 pedidos por estado). Mesmo estado
-  (vendedor = cliente) atrasa 6,06%; interestadual, 9,27%.
+  (vendedor = cliente) atrasa 4,50%; interestadual, 8,05%.
   Se perguntarem "qual o maior fator de atraso?", é a geografia
-  da rota — não a categoria do produto (que varia só de 5,43% a
-  9,87% e teve a hipótese "produto pesado atrasa mais" refutada).
+  da rota — não a categoria do produto (que varia só de 4,24% a
+  8,12% e teve a hipótese "produto pesado atrasa mais" refutada).
 - **Atraso derruba a nota; frete caro, não.** Nota média 4,29
-  (no prazo) x 2,57 (atrasado): queda de 1,73 ponto. A nota por
+  (no prazo) x 2,27 (atrasado): queda de 2,02 pontos. A nota por
   faixa de frete/preço é plana (4,20 → 4,11). Essa é a frase de
   negócio da entrevista: "o cliente tolera frete caro; o que ele
   não tolera é atraso — por isso prever atraso é prever
   insatisfação". E a nota entra na EDA só como **desfecho**:
   usá-la como feature do modelo seria leakage (seção 9).
 - **Prazo prometido tem relação inversa com o atraso — e você
-  sabe explicar por quê.** Prazo até 10 dias atrasa 17,30%;
-  prazo > 40 dias, 2,46% (Spearman −0,047). Não é erro: o prazo
+  sabe explicar por quê.** Prazo até 10 dias atrasa 10,46%;
+  prazo > 40 dias, 2,26% (Spearman −0,023). Não é erro: o prazo
   já embute a dificuldade da rota. Prazo folgado raramente
   estoura; prazo curto é promessa agressiva. Entrevistador gosta
   de testar se você decora o sinal ou entende o mecanismo.
@@ -183,7 +184,7 @@ E os 3 tratamentos que podem ser sondados:
   momentos diferentes da mesma compra.
 
 Fecho da EDA para a Fase 3: nenhuma correlação individual passa
-de |0,06| (a maior é distância, +0,059). Não prometa "acurácia
+de |0,07| (a maior é distância, +0,069). Não prometa "acurácia
 de 95%": prometa **ranking de risco** — separar os pedidos com
 mais chance de atrasar dos demais, combinando os sinais fracos.
 
@@ -265,7 +266,7 @@ entrevistador técnico vai sondar:
 - **As variáveis que mandam — e a história delas:**
   `distancia_km_media` em 1º na importância por permutação
   (medida na validação), `estado_cliente` em 2º (atraso é
-  geográfico: AL 23,93% × SP 5,89%), `prazo_prometido_dias`
+  geográfico: AL 21,41% × SP 4,49%), `prazo_prometido_dias`
   em 3º (é a relação inversa da Fase 2: prazo curto é
   promessa agressiva, prazo folgado já embute a dificuldade
   da rota), depois `frete_total` e `distancia_km_max`.
@@ -282,7 +283,7 @@ entrevistador técnico vai sondar:
   invalida ranking — e que você sabe a diferença.
 - **Limitações, sem medo de falar:** ROC-AUC 0,63 é modesto
   porque os sinais individuais são fracos (Fase 2: |correlação|
-  ≤ 0,06) e o dataset não tem estoque, transportadora nem
+  ≤ 0,07) e o dataset não tem estoque, transportadora nem
   clima. Quem prometer 95% nesse problema vazou dado. O
   artefato é o Pipeline completo salvo em
   `models/modelo_atraso.joblib` — é ele que a Fase 5 carrega.
@@ -507,7 +508,7 @@ análise:
   igual no meu computador e no servidor do GitHub Actions —
   que é a definição de um CI que merece confiança. Os 2 testes
   que conferem os números reais das fases (96.476 pedidos,
-  7.827 atrasos) existem, mas com `skipif`: rodam localmente
+  6.535 atrasos) existem, mas com `skipif`: rodam localmente
   e são pulados no CI, em vez de fingir cobertura ou quebrar
   o pipeline.
 - **O que é o teste de regressão do CEP?** Teste de regressão
@@ -522,7 +523,7 @@ análise:
   exatamente o trabalho dela.
 - **Por que os testes do modelo não fixam o valor do escore?**
   Porque o contrato do modelo não é "o pedido difícil marca
-  79,6%"; é "o pedido difícil marca MAIS que o fácil, os
+  ~84%"; é "o pedido difícil marca MAIS que o fácil, os
   escores ficam entre 0 e 1 e a entrada tem o schema exato do
   treino". Fixar o número amarraria o teste a um artefato
   específico e ele quebraria em qualquer retreino legítimo —
@@ -657,3 +658,48 @@ toda sobre MÉTODO, não sobre o algoritmo.
   e no relatório como SINAIS DIRECIONAIS. Saber listar as
   fraquezas com número é o que separa projeto sério de
   vitrine.
+
+## 16. Correções C3–C5: o que você precisa saber defender
+
+O ciclo de correções se fecha em três etapas curtas — a
+defesa delas é a defesa do processo (a seção 11 já cobre
+C1+C2):
+
+- **C3 — uma régua só, em todo lugar:** os agregados do app,
+  a segmentação e o simulador foram regenerados sobre a
+  régua por data e o split da C2. O ponto defensável: a
+  deduplicação de avaliações virou **uma função compartilhada**
+  (`db.carregar_avaliacoes_unicas`) — antes havia cópias
+  inline em lugares diferentes, e cópia de regra é divergência
+  esperando acontecer. Medido: o desempate novo muda a nota em
+  menos de 0,001; toda a diferença (2,57 → 2,27 na nota do
+  atrasado) vem da régua, não da dedup. Saber separar "o que
+  mudou o número" de "o que só organizou o código" é a
+  resposta madura.
+- **C4 — o SQL também entrou na régua:** a Q5 (pagamentos)
+  contava pedidos não entregues e média por lançamento — o
+  total caiu de R$ 16,01 mi para R$ 15,42 mi e o voucher
+  subiu de R$ 65,70 para R$ 93,24 **por pedido** (a média por
+  lançamento subestimava quem combina meios de pagamento). A
+  Q6 ganhou a mesma dedup do restante do projeto e convergiu
+  para os mesmos 4,29 × 2,27 dos agregados — duas rotas
+  independentes chegando ao mesmo número é validação, não
+  coincidência. E a QA3 trocou o percentil "linha anterior ao
+  corte" pelo nearest-rank (o p90 de AL subiu de 38,8 para
+  40,4 dias — o método antigo subestimava).
+- **C5 — faxina com prova de não-regressão:** a chave
+  `resultados` (alias pré-C2) saiu do `metricas_modelo.json`;
+  o treino foi rodado de novo com a mesma seed e **todas as
+  demais chaves saíram idênticas** — remover código morto
+  provando que nada mudou é o jeito certo de fechar um ciclo.
+  O documento final (`docs/DOCUMENTO_FINAL.md`) ganhou a
+  parte das correções e da Fase 8, e README/GUIA passaram por
+  um passe de consistência: nenhum número do desenho original
+  restou como vigente fora das seções de correção.
+- **A frase de fecho do ciclo, se perguntarem "por que os
+  números caíram?":** porque três otimismos foram removidos —
+  o alvo contava como atraso quem recebeu no dia prometido
+  (C1), o teste participava da escolha do modelo (C2) e
+  parte das contas lia a régua antiga (C3/C4). Número menor
+  medido direito vale mais que número maior medido errado —
+  e o projeto documenta o antes × depois em vez de esconder.

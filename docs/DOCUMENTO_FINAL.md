@@ -2,7 +2,7 @@
 
 **Autor:** Gabriel Guedes
 **Repositório:** https://github.com/GabrielGS20/analise-ecommerce-sql-python
-**Período de desenvolvimento:** 21 a 27 de dezembro de 2026 (projeto original em 21/12; evolução em 7 fases de 26 a 27/12)
+**Período de desenvolvimento:** 21 a 29 de dezembro de 2026 (projeto original em 21/12; evolução em 7 fases de 26 a 27/12; ciclo de correções C1–C5 e Fase 8 em 29/12)
 **Dataset:** Brazilian E-Commerce Public Dataset by Olist (Kaggle) — dados públicos e anonimizados
 
 Este documento consolida o projeto completo: proposta, arquitetura, o que foi
@@ -11,6 +11,15 @@ corrigidos), os resultados com os números reais, as limitações assumidas e as
 evoluções futuras registradas. Todos os números citados aqui vêm dos relatórios
 das fases (`output/*.md`), do `models/metricas_modelo.json` e do README do
 projeto — nenhum número foi produzido para este documento.
+
+> **Atualização C5 (29/dez/2026) — leia antes das seções 3 a 6.** Depois da
+> Fase 7, o projeto passou por um **ciclo de correções (C1–C4)** originado de
+> uma revisão cruzada de código (seção 11) e ganhou uma **Fase 8** (Radar de
+> Insatisfação, NLP sobre os comentários). As seções 3 a 6 preservam o registro
+> das fases **como foram executadas originalmente** — incluindo números que as
+> correções depois substituíram. Onde um número mudou, vale o da **seção 9**
+> (correções, com os quadros antes × depois) e o da **seção 10** (Fase 8). As
+> seções 1, 2, 6 e 7 já foram atualizadas para os números corrigidos.
 
 ---
 
@@ -33,9 +42,10 @@ A pergunta de negócio que costura o projeto inteiro é uma só:
 > **O que faz um pedido atrasar — e dá para saber disso no momento da compra?**
 
 Ela importa porque o dado responde o custo do atraso: pedidos entregues no
-prazo têm nota média **4,29**; os atrasados, **2,57** (avaliação mais recente
-por pedido). Atraso é o maior fator mensurável de insatisfação do cliente —
-prever atraso é prever insatisfação.
+prazo têm nota média **4,29**; os atrasados, **2,27** (avaliação mais recente
+por pedido, régua de atraso por data — o valor original, 2,57, foi corrigido
+no ciclo C1–C4, seção 9). Atraso é o maior fator mensurável de insatisfação
+do cliente — prever atraso é prever insatisfação.
 
 ### 1.2 Objetivos
 
@@ -70,7 +80,7 @@ prever atraso é prever insatisfação.
 - Não é um estudo sobre o e-commerce brasileiro atual: os dados são de
   2016–2018 (ver Limitações, seção 6).
 - Não promete um modelo "preciso": os sinais individuais de atraso são fracos
-  (nenhuma correlação acima de |0,06|) e o resultado é apresentado como
+  (nenhuma correlação acima de |0,07|) e o resultado é apresentado como
   **ranking de risco**, não como oráculo de pedidos individuais.
 
 ---
@@ -143,11 +153,14 @@ tests/ (pytest, herméticos) + .github/workflows/ci.yml (GitHub Actions) + Depen
 │   ├── features.py    # gera a tabela features_pedido (anti-vazamento)
 │   ├── analise.py     # executa as consultas e gera o dashboard HTML estático
 │   ├── treinar_modelo.py      # treina/avalia o modelo de atraso (seed 42) e salva o artefato
-│   └── gerar_agregados_app.py # gera os agregados leves que o app Streamlit lê
+│   ├── gerar_agregados_app.py # gera os agregados leves que o app Streamlit lê
+│   ├── texto.py               # Fase 8: limpeza/normalização de texto e máscara de PII
+│   ├── exportar_rotulos.py    # Fase 8: consolida os rótulos manuais (só ids + tema)
+│   └── classificar_avaliacoes.py # Fase 8: duelo de classificadores de temas + agregados
 ├── notebooks/         # 01 EDA · 02 modelo · 03 previsão · 04 segmentação (executados, com outputs)
 ├── models/            # modelo_atraso.joblib (Pipeline completo) + metricas_modelo.json
-├── app/               # dashboard Streamlit (5 seções) + simulador do modelo
-├── tests/             # suíte pytest hermética (34 testes)
+├── app/               # dashboard Streamlit (6 seções) + simulador do modelo
+├── tests/             # suíte pytest hermética (69 testes)
 ├── data/processed/    # features_pedido.csv, vendedores_segmentados.csv, agregados do app
 └── output/            # relatórios em texto de cada fase (a fonte dos números deste documento)
 ```
@@ -674,18 +687,21 @@ Registro consolidado (o mesmo da seção "Limitações" do README):
   Some-se que o Olist é um dataset público muito conhecido: a diferenciação
   do projeto está na profundidade do tratamento, não na exclusividade dos
   dados.
-- **O modelo é um ranking de risco, não um oráculo.** ROC-AUC de 0,670 e
-  PR-AUC de 0,172 (baseline 0,094): útil para priorizar os pedidos com mais
-  chance de atrasar (o top 10% de risco concentra 22,7% dos atrasos reais),
-  insuficiente para cravar o destino de um pedido individual. Nenhuma variável
-  isolada explica o atraso — e o dataset não tem estoque, transportadora nem
-  clima, que provavelmente ajudariam.
+- **O modelo é um ranking de risco, não um oráculo.** ROC-AUC de 0,628 e
+  PR-AUC de 0,122 no teste de 2018 (baseline 0,077): útil para priorizar os
+  pedidos com mais chance de atrasar (o top 10% de risco concentra 18,7% dos
+  atrasos reais), insuficiente para cravar o destino de um pedido individual.
+  Nenhuma variável isolada explica o atraso — e o dataset não tem estoque,
+  transportadora nem clima, que provavelmente ajudariam. (Os valores
+  originais — ROC-AUC 0,670, PR-AUC 0,172, captura de 22,7% — eram otimistas
+  pelos motivos da seção 9: régua por timestamp e teste participando da
+  seleção.)
 - **O escore do modelo não é probabilidade calibrada.** O treino usou pesos
   balanceados, o que desloca os escores para cima (o pedido típico marca
-  19,7%, contra uma taxa real de 8,11%). O app traduz o escore em faixas
-  ancoradas na taxa real observada em 2018; calibrar de verdade (ex.:
-  `CalibratedClassifierCV`) é evolução registrada, não algo fingido como
-  feito.
+  escore muito acima da taxa real de atraso, 6,77%). O app traduz o escore
+  em faixas ancoradas na taxa real observada na **validação** (out–dez/2017);
+  calibrar de verdade (ex.: `CalibratedClassifierCV`) é evolução registrada,
+  não algo fingido como feito.
 - **O artefato depende de versão.** O modelo salvo só abre com o scikit-learn
   1.5.2 (pin no `requirements.txt`); quem retreinar com outra versão precisa
   atualizar o pin junto. Pickle/joblib não é formato de intercâmbio estável
@@ -694,11 +710,19 @@ Registro consolidado (o mesmo da seção "Limitações" do README):
   público. Uma versão pública leria só os agregados versionados e o modelo,
   sem o banco.
 - **Segmentação de vendedores é descritiva.** O K-Means teve silhueta de
-  0,200 (baixa): os 5 perfis são segmentos de um contínuo, úteis para
+  0,201 (baixa): os 5 perfis são segmentos de um contínuo, úteis para
   conversa de negócio, não "tipos puros". Além disso, a segmentação cobre os
   vendedores relevantes (≥ 30 pedidos entregues), não os 3.095 — e é uma
   fotografia agregada de 2016–2018: quem piorou em 2018 aparece diluído na
   própria média.
+- **O Radar de Insatisfação (Fase 8) mede quem comenta, não quem está
+  insatisfeito.** Só 63,6% das avaliações únicas com nota ≤ 3 têm texto
+  (12.842 de 20.193) — os percentuais de temas descrevem esse recorte. Duas
+  das seis classes são fracas e tratadas como sinais direcionais:
+  `atendimento_vendedor` (F1 0,250; precisão seletiva de 0,500 no limiar
+  adotado) e `preco_frete` (F1 medido sobre apenas 5 exemplos do conjunto de
+  ouro). E a consistência do rotulador (Kappa da re-rotulagem cega) ainda
+  não foi medida — pendência registrada na seção 8.
 - **Previsão de demanda é demonstração de método.** Backtest de origem única
   (uma foto, não um filme), série curta (85 semanas) sem sazonalidade anual
   estimável, e o período "previsto" é justamente onde o registro real definha
@@ -744,9 +768,14 @@ python src/treinar_modelo.py # gera models/modelo_atraso.joblib + metricas_model
 python src/gerar_agregados_app.py
 streamlit run app/streamlit_app.py
 
-# 8. Testes (Fase 6)
+# 8. Radar de Insatisfação (Fase 8) — ambiente de NLP separado
+python -m venv ~/venv-nlp
+~/venv-nlp/bin/pip install -r requirements-nlp.txt
+~/venv-nlp/bin/python src/classificar_avaliacoes.py
+
+# 9. Testes (Fase 6 + correções + Fase 8)
 pip install pytest
-python -m pytest             # 34 testes; 2 pulam sem o banco local, por desenho
+python -m pytest             # 69 testes; 2 pulam sem o banco local, por desenho
 ```
 
 Ordem que importa: ETL → geo → features → (treino / notebooks) → agregados →
@@ -779,10 +808,299 @@ Registradas ao longo das fases — nenhuma fingida como feita:
 - **Migração do banco para PostgreSQL** mantendo as mesmas consultas, com a
   troca localizada em `src/db.py` — e automação/agendamento da atualização
   dos artefatos.
+- **Consistência do rotulador da Fase 8:** re-rotulagem cega de 30
+  comentários do conjunto de ouro, 2–3 dias após a rotulagem original, para
+  medir o Kappa de Cohen intra-rotulador — a última medida de qualidade que
+  falta ao Radar de Insatisfação.
+
+---
+
+## 9. Ciclo de correções C1–C4 (29/dez/2026) — o que estava errado e o que mudou
+
+Com o projeto "pronto" (Fase 7), o código passou por uma **revisão cruzada**
+(processo descrito na seção 11). A revisão encontrou problemas reais — nenhum
+cosmético: a definição do alvo era inconsistente, o conjunto de teste
+participava das decisões que deveria julgar, e partes do projeto ainda liam
+números da régua antiga. O ciclo de correções foi organizado por camada do
+pipeline (dados → modelo → agregados/app → SQL) e executado em quatro etapas,
+cada uma com commit próprio e CI verde. Esta seção é o registro consolidado,
+com os números **antes × depois** onde a comparação é didática.
+
+### C1 — Dados, ETL e features: a régua única de atraso
+
+**O problema.** O alvo `atrasado` era calculado por **timestamp**: quem recebia
+no dia prometido, mas depois do horário estimado, contava como atrasado. A
+definição de negócio é por **data** (recebeu depois do dia prometido = atrasou).
+
+**A correção.** Régua única por data em todo o projeto
+(`date(entrega) > date(estimada)`, com estimada obrigatoriamente preenchida),
+`features_pedido` regenerada e dois preparos estruturais: a imputação de
+`tempo_aprovacao_horas` saiu da tabela e foi para dentro do Pipeline do modelo
+(ajustada só no treino), e o ETL passou a carregar as colunas de comentário
+das avaliações (`titulo_comentario`/`mensagem_comentario`, texto em branco
+virando NULL) — o que viabilizou a Fase 8 sem um segundo rebuild da base.
+
+| Medida | Antes (timestamp) | Depois (data) |
+|---|---|---|
+| Pedidos atrasados | 7.827 | **6.535** |
+| Taxa de atraso | 8,11% | **6,77%** |
+| Nota média do atrasado | 2,57 | **2,27** |
+| Nota média no prazo | 4,29 | 4,29 (inalterada) |
+| Atraso no mesmo estado | 6,06% | **4,50%** |
+| Atraso interestadual | 9,27% | **8,05%** |
+| Spearman distância × atraso | +0,059 | **+0,069** |
+
+A diferença de **1.292 pedidos** é exatamente o grupo "entregue no dia
+prometido, depois do horário" — e a nota do atrasado *piorou* no papel
+(2,57 → 2,27) justamente porque saíram dela esses pedidos de nota alta. Cada
+número previsto para a correção foi conferido contra o banco real e bateu.
+
+### C2 — Modelagem: seleção na validação, teste intocado
+
+**O problema.** No desenho original, o modelo vencedor era escolhido e as
+faixas de risco do simulador eram ancoradas **no próprio teste de 2018** — o
+conjunto de avaliação participava das decisões que deveria julgar, inflando
+as métricas finais.
+
+**A correção.** Divisão temporal em três conjuntos com papéis separados:
+treino ≤ set/2017 (26.419 pedidos), **validação** out–dez/2017 (17.279) para
+todas as escolhas (vencedor por PR-AUC, faixas de risco, importância por
+permutação) e **teste** 2018 (52.778) avaliado **uma única vez**, no fim, sem
+retreino em treino+validação (a decisão de não retreinar é deliberada: sem um
+conjunto intocado, não sobra medida honesta).
+
+| Medida (teste 2018) | Desenho original | Corrigido (C2) |
+|---|---|---|
+| ROC-AUC | 0,670 | **0,628** |
+| PR-AUC | 0,172 | **0,122** |
+| PR-AUC da baseline (prevalência) | 0,094 | 0,077 |
+| Lift de PR-AUC sobre a baseline | 1,83× | **1,58×** |
+| Captura no top 10% de risco | 22,7% | **18,7%** |
+| Captura no top 20% de risco | 36,3% | **31,8%** |
+| Âncora das faixas de risco | o próprio teste | **a validação** |
+| Faixas (baixo / moderado / alto) | 3,7% / 8,3% / 16,6% | **5,1% / 8,0% / 13,9%** |
+
+O vencedor continuou sendo o HistGradientBoosting (PR-AUC de validação 0,128,
+com a Regressão Logística colada em 0,126). Os números caíram por três motivos
+somados — régua nova com positivos mais difíceis, treino menor (26,4 mil ×
+43,7 mil pedidos) e o fim da contaminação do teste. É a troca certa: número
+menor medido direito vale mais que número maior medido errado.
+
+### C3 — Agregados, segmentação e app: uma régua só, uma dedup só
+
+**Os problemas.** Os agregados do app e a segmentação ainda liam a régua
+antiga; e a regra "qual é a avaliação deste pedido" existia em **cópias
+inline** em mais de um lugar — divergência esperando acontecer.
+
+**As correções.** (i) Deduplicação de avaliações extraída para a função
+compartilhada `carregar_avaliacoes_unicas` em `src/db.py` (avaliação mais
+recente por pedido, desempate determinístico), usada por agregados,
+segmentação e, depois, pela Fase 8 — medição de atribuição: o desempate novo
+muda a nota média em menos de 0,001, ou seja, **toda** a diferença de nota da
+C1 vem da régua, não da dedup. (ii) Agregados e KPIs regenerados (96.476
+pedidos; 6.535 atrasos; 4,29 × 2,27; mesmo estado 4,50% × interestadual
+8,05%; Spearman +0,069), com o app lendo `resultados_validacao`/
+`resultados_teste` do JSON — nenhum número de resultado digitado na mão.
+(iii) Segmentação rodada de novo: o cluster-problema se redesenhou para
+**83 vendedores, 15,2% de atraso e nota 3,72** (antes: 69 vendedores, 17,7%,
+3,65), com silhueta de 0,201. (iv) Simulador com defaults alinhados ao treino
+da C2 e validações de entrada (distância negativa, mais vendedores que itens
+e valor ≤ 0 viram erro amigável, não previsão).
+
+### C4 — SQL analítico: a última régua antiga
+
+**Os problemas.** As consultas eram o último canto com a régua antiga — e
+tinham problemas próprios: a Q5 somava pagamentos de pedidos **não entregues**
+e calculava média **por lançamento**; a Q6 contava avaliações duplicadas; a
+QA1 ordenava pela taxa arredondada (invertendo posições do ranking); a QA2
+trabalhava sobre uma série mensal com buraco; a QA3 usava um percentil que
+devolvia a linha anterior ao corte.
+
+| Consulta | Antes | Depois (C4) |
+|---|---|---|
+| Q5 — total de pagamentos | R$ 16.008.872,12 (todos os pedidos) | **R$ 15.422.461,77** (só entregues) |
+| Q5 — voucher médio | R$ 65,70 por lançamento | **R$ 93,24 por pedido** |
+| Q5 — cartão médio | — | **R$ 162,86 por pedido** |
+| Q6 — base da nota | 96.353 avaliações (com duplicadas) | **95.824 pedidos avaliados** (dedup) |
+| Q6 — nota no prazo × atrasado | (régua/recorte antigos) | **4,29 × 2,27** — converge com a C3 |
+| QA3 — p90 de entrega em AL | 38,8 dias (linha anterior ao corte) | **40,4 dias** (nearest-rank) |
+
+A Q6 corrigida chegar aos **mesmos** 4,29 × 2,27 dos agregados da C3, por uma
+rota independente (SQL puro × Python), é validação cruzada interna do número
+mais citado do projeto. A QA2 passou a rodar sobre série contínua (CTE
+recursiva preenche o mês sem entregas com zero antes da média móvel e do
+`LAG`, com `NULLIF` contra divisão por zero), e a QA1 ganhou a régua de data
+e a ordenação pelo `RANK()` sem arredondar.
+
+### C5 — Fechamento (esta etapa)
+
+Remoção da chave `resultados` de `models/metricas_modelo.json` (alias pré-C2
+que o app não lê mais desde a C3): o treino foi rodado novamente com a mesma
+seed e **todas as demais chaves do JSON saíram idênticas** — faxina com prova
+de não-regressão. E este documento ganhou as seções 9, 10 e 11, com README e
+`GUIA_DO_PROJETO.md` passando por um passe final de consistência (nenhum
+número do desenho original restou como vigente fora das seções de correção).
+
+---
+
+## 10. Fase 8 — Radar de Insatisfação: NLP sobre os comentários (29/dez/2026)
+
+A pergunta que faltava ao projeto: **quando o cliente dá nota baixa sem ter
+havido atraso, do que ele está reclamando?** O modelo da Fase 3 prevê o atraso
+e a Fase 2 mediu o estrago dele na nota — mas ninguém tinha lido o texto de
+quem reclamou. A Fase 8 lê: um classificador de **temas de insatisfação**
+sobre os comentários com nota ≤ 3, em 6 temas operacionais — `entrega_atraso`,
+`produto_errado_ou_faltando`, `defeito_qualidade`, `atendimento_vendedor`,
+`preco_frete` e `outros_sem_causa` — com os cruzamentos tema × atraso, tema ×
+nota, tema × cluster de vendedor e tema × categoria exibidos na nova aba
+**"Voz do cliente"** do app (a sexta seção). Relatório da fase:
+`output/voz_cliente_resultados.md`.
+
+### 10.1 O desenho (o rigor é o produto)
+
+- **Universo:** 12.842 comentários (avaliações únicas com nota ≤ 3 e texto —
+  cobertura de 63,6% das 20.193 avaliações únicas com nota ≤ 3; o restante
+  não tem texto, e esse viés de seleção é declarado onde os números aparecem).
+- **Conjunto de ouro próprio:** 320 comentários sorteados com amostragem
+  estratificada (nota × atrasado) e **rotulados manualmente pelo autor**, com
+  protocolo escrito (definição de cada tema + regra de prioridade para casos
+  mistos). É a régua de avaliação de tudo — nenhum rótulo veio de modelo.
+  Distribuição do ouro: entrega/atraso 122, produto errado/faltando 86,
+  outros/sem causa 54, defeito/qualidade 37, atendimento/vendedor 16,
+  preço/frete 5.
+- **Suplemento somente-treino:** 30 comentários pré-filtrados por
+  palavras-chave de preço/frete (a classe rara tinha só 5 exemplos no ouro),
+  rotulados pelo autor e usados **apenas no treino final** — nunca na
+  avaliação, porque a seleção deles não foi aleatória.
+- **Privacidade:** o texto cru nunca é versionado. O repositório guarda só
+  ids + rótulos (`data/processed/rotulos_avaliacoes.csv`), agregados e
+  exemplos com PII mascarada (e relidos um a um antes do commit); as
+  previsões completas ficam em arquivo local fora do Git.
+
+### 10.2 O duelo de modelos
+
+Três candidatos comparados por **Macro-F1** em validação cruzada estratificada
+**agrupada pelo texto normalizado** (textos iguais nunca caem em folds
+diferentes — o vazamento clássico de NLP com comentários repetidos):
+
+| Candidato | Macro-F1 (OOF) | Folds (média ± dp) |
+|---|---|---|
+| TF-IDF palavras (1–2g) + Regressão Logística | 0,506 | 0,488 ± 0,091 |
+| **TF-IDF palavras + caracteres (3–5g) + Regressão Logística** | **0,577** | 0,560 ± 0,053 |
+| Embeddings e5-small (congelado) + Regressão Logística | 0,575 | 0,561 ± 0,047 |
+
+**Empate técnico** — pelo critério pré-declarado (Macro-F1 OOF), venceu o
+TF-IDF com n-gramas de caracteres. Com 320 exemplos rotulados, o modelo
+pré-treinado não abriu a vantagem que se esperaria dele (a expectativa
+registrada antes do experimento era 0,60–0,72 para os embeddings); o duelo
+existia para medir isso em vez de presumir. Por classe, o vencedor é forte
+nos temas grandes (entrega/atraso F1 0,803; produto errado/faltando 0,789) e
+fraco nos raros (atendimento/vendedor 0,250; preço/frete 0,400 sobre suporte
+de 5) — as duas classes fracas são tratadas como **sinais direcionais** no
+app e nos relatórios.
+
+### 10.3 O limiar de confiança — e o episódio da régua fixa
+
+Previsão fraca não é despejada em "outros/sem causa" (que é um tema de
+verdade): abaixo do limiar, ela vira a categoria separada **`incerto`**. O
+limiar foi escolhido por uma **curva cobertura × Macro-F1 dos confiantes**
+medida no OOF, sempre na **régua fixa das 6 classes** (classe ausente do
+subconjunto confiante entra com F1 = 0):
+
+| Limiar | Cobertura (OOF) | Macro-F1 dos confiantes | Classes presentes |
+|---|---|---|---|
+| sem limiar | 100,0% | 0,577 | 6 |
+| 0,25 | 94,7% | 0,623 | 6 |
+| **0,30** | **77,5%** | **0,627** | **6** |
+| 0,35 | 60,6% | 0,614 | 6 |
+| 0,40 | 47,5% | 0,535 | 5 |
+| 0,50 | 24,7% | 0,486 | 4 |
+
+O 0,30 é o pico da curva. A tabela carrega uma correção que vale registrar: a
+primeira versão desta medição reportou **0,642** para o limiar 0,40 — era a
+convenção padrão do scikit-learn, que **tira da média as classes ausentes** do
+subconjunto; em 0,40, `atendimento_vendedor` some por completo dos confiantes
+(0 dos 16 do ouro atingem 0,40), então o 0,642 era média sobre 5 classes. Na
+régua fixa, 0,40 vale 0,535 — **pior que não usar limiar**. A lição é
+defensável em qualquer entrevista: limiar maior não é sinônimo de mais rigor;
+pode só apagar a classe fraca da conta. A convenção da régua fixa está travada
+por teste na suíte. No universo, o limiar 0,30 deixou 82,5% dos comentários
+com tema (10.598) e 17,5% como `incerto` (2.244); os cruzamentos usam só os
+comentários com tema.
+
+### 10.4 Os achados
+
+- **A resposta da pergunta central:** entre os pedidos entregues **no prazo**,
+  o tema líder é **produto errado ou faltando** (3.128 de 7.846 comentários
+  com tema no prazo) — a insatisfação sem atraso é, antes de tudo, um problema
+  de **expedição/conferência, não de transporte**.
+- **Defeito/qualidade é quase exclusivo de pedido no prazo** (1.524 × 76
+  atrasado) — produto ruim não tem relação com a logística de entrega.
+- Nos **atrasados**, entrega/atraso domina (2.245 de 2.752 com tema), como
+  esperado — o Radar confirma com texto o que a régua de datas já dizia.
+- **Tema × cluster:** no cluster-problema da Fase 4 ("Alto atraso e pior
+  nota"), 40,2% dos comentários com tema são de entrega/atraso, contra 35,7%
+  nos demais clusters — o grupo continua desproporcionalmente logístico, com
+  margem menor que a leitura inicial (em limiar 0,40: 46,3%) sugeria; o
+  limiar alto filtrava justamente os temas difíceis e inflava a participação
+  relativa de entrega.
+
+### 10.5 Limitações da fase
+
+Além das registradas na seção 6: o conjunto de ouro tem 320 exemplos — pouco
+para 6 classes, e é por isso que as métricas são reportadas com suporte por
+classe e as classes raras viram "sinais direcionais"; a consistência do
+rotulador (Kappa da re-rotulagem cega de 30 comentários) está prevista para
+2–3 dias após a rotulagem e entra como atualização desta seção; e o modelo
+escolhido é deliberadamente simples (TF-IDF + regressão logística) — com um
+ouro maior, o duelo contra embeddings mereceria ser refeito.
+
+---
+
+## 11. Revisão cruzada assistida por IA — o processo por trás das correções
+
+Registro de processo, porque ele faz parte do resultado: as correções C1–C4 e
+o desenho da Fase 8 nasceram de uma **revisão de código assistida por IA em
+duas camadas**, conduzida pelo autor:
+
+1. **Revisão:** um modelo de IA (Gemini) leu o código completo do projeto e
+   levantou observações — na revisão inicial, 25 apontamentos.
+2. **Triangulação:** cada apontamento foi conferido por outro modelo (Muse)
+   **contra o código e contra o banco de dados real** antes de virar
+   correção. Dos 25 apontamentos iniciais, **10 se confirmaram** — incluindo
+   os dois mais graves (a régua de atraso por timestamp e o teste de 2018
+   participando da seleção do modelo). Apontamento não confirmado não virou
+   correção: virou registro.
+3. **Execução com verificação:** em cada etapa do ciclo, o modelo revisor
+   propôs o código e o executor aplicou no repositório real, rodou a suíte,
+   conferiu os números contra o banco e só então commitou — com aprovação do
+   autor etapa a etapa.
+
+A triangulação não foi cerimônia: ela pegou erros **do próprio processo**.
+Na C3 e de novo na Fase 8, o código proposto lia as colunas de comentário
+pelos nomes em inglês do dataset original (`review_comment_title/message`),
+que não existem no esquema em português do projeto — a aplicação só prosseguiu
+após a correção para `titulo_comentario`/`mensagem_comentario`. Na Fase 8, o
+resumo da proposta descrevia uma normalização de texto "sem acentos" diferente
+da que a extração da amostra realmente usava; a implementação seguiu o código
+real e a equivalência foi provada nos 350 textos (350/350). E foi a
+re-análise independente que detectou o artefato do 0,642 na medição do limiar
+(seção 10.3). Na direção oposta, a expectativa do revisor para o duelo da
+Fase 8 (embeddings vencendo com 0,60–0,72) **não se confirmou** — e o
+resultado medido, não a expectativa, é o que está nos relatórios.
+
+**Autoria.** Todo o histórico do Git é do autor do projeto: os modelos de IA
+atuaram como revisor e executor sob aprovação dele, etapa a etapa — nenhum
+deles é co-autor de commit algum. O desenho é o mesmo de uma revisão por
+pares com ferramentas melhores: quem assina o projeto é quem responde por
+ele, e é por isso que cada número deste documento pode ser refeito a partir
+do repositório.
 
 ---
 
 *Documento montado ao fim da Fase 7, compilando os registros das Fases 1–6
 (README, `GUIA_DO_PROJETO.md`, relatórios em `output/` e
-`models/metricas_modelo.json`). Projeto desenvolvido para fins de estudo e
-portfólio, com dados públicos e anonimizados.*
+`models/metricas_modelo.json`), e atualizado na Correção C5 com o ciclo de
+correções C1–C4, a Fase 8 e o processo de revisão cruzada (seções 9–11).
+Projeto desenvolvido para fins de estudo e portfólio, com dados públicos e
+anonimizados.*

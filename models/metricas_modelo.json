@@ -117,32 +117,6 @@
       "lift_top10": 1.8681049276783526
     }
   ],
-  "resultados": [
-    {
-      "modelo": "baseline_sempre_no_prazo",
-      "acuracia": 0.9227140096252227,
-      "roc_auc": 0.5,
-      "pr_auc": 0.07728599037477737,
-      "precisao_0.5": 0.0,
-      "recall_0.5": 0.0,
-      "f1_0.5": 0.0,
-      "captura_top10": 0.1,
-      "captura_top20": 0.2,
-      "lift_top10": 1.0
-    },
-    {
-      "modelo": "hist_gb",
-      "acuracia": 0.6352078517564137,
-      "roc_auc": 0.6284006263672094,
-      "pr_auc": 0.12158407361338625,
-      "precisao_0.5": 0.10976237012653019,
-      "recall_0.5": 0.5231674430007355,
-      "f1_0.5": 0.18145487011606648,
-      "captura_top10": 0.18681049276783526,
-      "captura_top20": 0.317970090708507,
-      "lift_top10": 1.8681049276783526
-    }
-  ],
   "matriz_confusao_melhor": {
     "vn": 31391,
     "fp": 17308,

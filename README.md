@@ -172,9 +172,10 @@ continua gerando o mesmo dashboard, com os mesmos KPIs.
 
 **Tabela `features_pedido` (`src/features.py`) — a peça central**
 - 1 linha por pedido **entregue** (com data de entrega real):
-  **96.476 linhas × 22 colunas**, alvo `atrasado` com **7.827
-  positivos (8,1%)**. Exportada também para
-  `data/processed/features_pedido.csv`.
+  **96.476 linhas × 22 colunas**, alvo `atrasado` com **6.535
+  positivos (6,77%)** — já na régua por data da Correção C1
+  (a contagem original era por timestamp; ver a seção da C1).
+  Exportada também para `data/processed/features_pedido.csv`.
   - *Nota:* o dashboard conta 96.478 pedidos por `status =
     'delivered'`; a diferença de 2 é explicada por 8 pedidos
     'delivered' sem data de entrega (alvo indefinido) e 6 pedidos
@@ -210,23 +211,24 @@ python src/features.py   # (re)cria features_pedido + CSV
 
 Notebook `notebooks/01_eda.ipynb`, executado do zero, no formato
 hipótese → resultado → conclusão: o que explica o atraso de
-entrega na base `features_pedido` (96.476 pedidos, 7.827
-atrasados)? Resumo em texto: `output/eda_achados.md`.
+entrega na base `features_pedido` (96.476 pedidos, 6.535
+atrasados)? Resumo em texto: `output/eda_achados.md`. (Taxas
+recalculadas sobre a régua por data da Correção C1.)
 
 **Os 3 principais achados:**
-- **O atraso é geográfico:** AL atrasa 23,93% e MA 19,67%
-  (estado do cliente, mín. 100 pedidos), contra SP 5,89% e PR
-  5,00% — ~4x de diferença. Pedidos no mesmo estado
-  (vendedor = cliente) atrasam 6,06%, contra 9,27% interestaduais.
+- **O atraso é geográfico:** AL atrasa 21,41% e MA 17,43%
+  (estado do cliente, mín. 100 pedidos), contra SP 4,49% e PR
+  4,04% — quase 5x de diferença. Pedidos no mesmo estado
+  (vendedor = cliente) atrasam 4,50%, contra 8,05% interestaduais.
 - **O atraso derruba a nota; o frete, não:** nota média 4,29
-  (no prazo) x 2,57 (atrasado), com a avaliação mais recente de
+  (no prazo) x 2,27 (atrasado), com a avaliação mais recente de
   cada pedido. A nota por faixa de frete/preço é plana
   (4,20 → 4,11). Prever atraso é prever insatisfação.
 - **Nenhuma feature sozinha explica o atraso:** as maiores
-  correlações com o alvo são distancia_km_media (+0,059),
-  mesmo_estado (−0,056) e prazo_prometido_dias (−0,047 — relação
-  inversa: prazo até 10 dias atrasa 17,30%, prazo > 40 dias só
-  2,46%, porque o prazo já embute a dificuldade da rota). Sinais
+  correlações com o alvo são distancia_km_media (+0,069),
+  mesmo_estado (−0,068) e prazo_prometido_dias (−0,023 — relação
+  inversa: prazo até 10 dias atrasa 10,46%, prazo > 40 dias só
+  2,26%, porque o prazo já embute a dificuldade da rota). Sinais
   fracos e complementares → é o cenário da Fase 3: modelo
   multivariado avaliado por ranking de risco.
 
@@ -374,7 +376,7 @@ Streamlit:
 streamlit run app/streamlit_app.py
 ```
 
-As cinco seções, cada uma lendo o arquivo-fonte da sua fase
+As seis seções, cada uma lendo o arquivo-fonte da sua fase
 (nenhum número de resultado é digitado na mão no app):
 
 - **Visão geral** — KPIs (96.476 pedidos entregues, receita de
@@ -422,6 +424,11 @@ As cinco seções, cada uma lendo o arquivo-fonte da sua fase
 - **Segmentação de vendedores** — dispersão volume × atraso
   dos 627 vendedores colorida por cluster e a tabela de
   perfis dos 5 clusters.
+- **Voz do cliente** — a aba da Fase 8 (Radar de
+  Insatisfação): cruzamentos tema × atraso/nota/cluster/
+  categoria dos comentários de insatisfação, a tabela do
+  duelo de modelos e exemplos reais com PII mascarada (ver
+  a seção da Fase 8, abaixo).
 
 **Achado de reprodutibilidade (o pin do scikit-learn).** O
 artefato da Fase 3 foi serializado com o **scikit-learn
@@ -433,7 +440,8 @@ um sklearn incompatível com o artefato — modelo salvo sem a
 versão que o gerou registrada não é artefato, é armadilha.
 Validação desta fase (com o artefato então vigente): carga
 do artefato reproduzindo as métricas do teste de 2018
-(ROC-AUC 0,670 / PR-AUC 0,172),
+(ROC-AUC 0,670 / PR-AUC 0,172 — desenho original, substituído
+pela Correção C2),
 `streamlit.testing.v1.AppTest` rodando as 5 seções e o
 submit do simulador sem exceções, e subida real do servidor
 (`streamlit run` headless, health check OK).
@@ -454,7 +462,8 @@ python -m pytest
 A suíte é **hermética por desenho**: roda sem o banco de
 ~114 MB e sem os CSVs brutos do Kaggle (nenhum dos dois é
 versionado), com fixtures sintéticas pequenas criadas pelos
-próprios testes. São 34 testes:
+próprios testes. São 69 testes (34 da Fase 6 original, mais
+os das correções C1–C4 e da Fase 8):
 
 - **Geolocalização** — haversine contra valores conhecidos
   (1° de latitude no equador, SP–RJ) e a agregação por prefixo
@@ -485,6 +494,13 @@ próprios testes. São 34 testes:
   quebrar a suíte à toa. A checagem anti-vazamento da Fase 3 e a
   igualdade entre o schema do simulador e o do treino também
   viraram testes.
+- **Texto e rótulos da Fase 8** — normalização e máscara de
+  PII de `src/texto.py`; integridade do CSV de rótulos
+  versionado (só ids + tema, sem texto cru, classes válidas,
+  sem sobreposição ouro × suplemento); e a **régua fixa de 6
+  classes** no Macro-F1 dos confiantes, travada por teste —
+  é o teste que impede o artefato do 0,642 de voltar (ver a
+  seção da Fase 8).
 - **Dados locais (pulados no CI)** — quando o banco e a
   `features_pedido.csv` existem na máquina, 2 testes conferem
   os números de referência das fases (96.476 pedidos, 6.535
@@ -771,6 +787,26 @@ comentários** (consistência intra-rotulador, Kappa de Cohen)
 está prevista para 2–3 dias após a rotulagem original e entra
 como atualização desta seção quando for feita. Detalhes em
 `output/voz_cliente_resultados.md`.
+
+## Correção C5 — documento final e remoção do alias
+
+Etapa final do ciclo de correções: consolidação e faxina.
+
+- **Alias removido:** `src/treinar_modelo.py` não grava mais
+  a chave `resultados` em `models/metricas_modelo.json` (era
+  um alias pré-C2 de `resultados_teste`, mantido até o app
+  migrar). O JSON foi regenerado rodando o treino com a mesma
+  seed: **todas as demais chaves saíram idênticas** — só o
+  alias sumiu, e nada no app, nos scripts ou nos testes lia
+  essa chave.
+- **Documento final atualizado** (`docs/DOCUMENTO_FINAL.md`):
+  ganhou a parte do ciclo de correções C1–C4 (com os números
+  antes × depois), a Fase 8 completa e uma seção sobre o
+  processo de revisão cruzada assistida por IA que originou
+  as correções.
+- **Passe de consistência** neste README e no
+  `GUIA_DO_PROJETO.md`: nenhum número do desenho original
+  restou como número vigente fora das seções de correção.
 
 ## Limitações
 

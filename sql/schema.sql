@@ -80,6 +80,8 @@ CREATE TABLE avaliacoes (
     review_id       TEXT NOT NULL,
     order_id        TEXT NOT NULL REFERENCES pedidos (order_id),
     nota            INTEGER,                    -- 1 a 5
+    titulo_comentario   TEXT,                   -- NULL quando vazio (Correcao C1)
+    mensagem_comentario TEXT,                   -- NULL quando vazio (Correcao C1)
     data_criacao    TEXT,
     data_resposta   TEXT,
     PRIMARY KEY (review_id, order_id)

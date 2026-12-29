@@ -13,7 +13,10 @@ REGRA ANTI-VAZAMENTO (inegociavel)
 So entram features conhecidas no momento da compra/aprovacao:
 valor, frete, itens, peso, distancia, prazo PROMETIDO, estado,
 categoria, pagamento. A data_entrega_cliente e usada APENAS para
-construir o alvo (atrasado = entrega real depois da estimada).
+construir o alvo (atrasado = DIA da entrega real depois do DIA da
+estimada - regua por data, Correcao C1; antes a comparacao era por
+timestamp e contava como atraso quem recebeu no dia prometido,
+mas depois do horario estimado).
 PROIBIDO como feature: data_entrega_cliente, duracao real da
 entrega, nota/avaliacao e data_resposta - tudo isso so existe
 depois do fato e faria o modelo "colar" da resposta (leakage).
@@ -48,7 +51,9 @@ TRATAMENTO DE NULOS (nenhuma feature fica nula sem regra)
   e INFORMACAO (distancia desconhecida), nao erro; a Fase 3 decide
   a imputacao. Contagem registrada na validacao.
 - tempo_aprovacao_horas: 14 pedidos entregues nao tem
-  data_aprovacao -> imputada a MEDIANA da coluna.
+  data_aprovacao -> o NaN e MANTIDO na tabela (Correcao C1);
+  a imputacao acontece dentro do Pipeline do modelo, ajustada
+  apenas no treino.
 - peso/dimensoes de produto faltantes (2 produtos): usa a mediana
   dos produtos no calculo de peso_total_g e volume_total_cm3.
 - pedido sem pagamento (1 caso): pagamento_principal =
@@ -60,7 +65,10 @@ O dashboard/README contam pedidos por status = 'delivered'
 (96.478). Mas 8 pedidos 'delivered' nao tem data_entrega_cliente
 (alvo indefinido) e 6 pedidos 'canceled' tem data de entrega.
 Definicao adotada (tem data de entrega real): 96.478 - 8 + 6 =
-96.476 linhas, com 7.827 atrasados.
+96.476 linhas, com 6.535 atrasados (6,77%) pela regua por data da
+Correcao C1. Pela regua antiga (timestamp) eram 7.827 (8,11%):
+1.292 pedidos entregues NO DIA prometido contavam como atraso
+so por causa do horario.
 
 NOTA DE IMPLEMENTACAO
 ---------------------
@@ -98,7 +106,7 @@ logger = logging.getLogger(__name__)
 SQL_BASE = """
 SELECT
     p.order_id,
-    CASE WHEN p.data_entrega_cliente > p.data_entrega_estimada
+    CASE WHEN date(p.data_entrega_cliente) > date(p.data_entrega_estimada)
          THEN 1 ELSE 0 END                                   AS atrasado,
     ROUND(SUM(i.preco), 2)                                   AS valor_total,
     ROUND(SUM(i.frete), 2)                                   AS frete_total,
@@ -123,6 +131,7 @@ JOIN itens_pedido i   ON i.order_id = p.order_id
 LEFT JOIN produtos pr ON pr.product_id = i.product_id
 JOIN clientes c       ON c.customer_id = p.customer_id
 WHERE p.data_entrega_cliente IS NOT NULL
+  AND p.data_entrega_estimada IS NOT NULL
 GROUP BY p.order_id
 ORDER BY p.order_id;
 """
@@ -187,7 +196,10 @@ LEFT JOIN geo_prefixo gc
        ON gc.cep_prefixo = printf('%05d', CAST(c.cep_prefixo AS INTEGER))
 LEFT JOIN geo_prefixo gv
        ON gv.cep_prefixo = printf('%05d', CAST(v.cep_prefixo AS INTEGER))
-WHERE p.data_entrega_cliente IS NOT NULL;
+WHERE p.data_entrega_cliente IS NOT NULL
+  AND p.data_entrega_estimada IS NOT NULL
+  AND c.cep_prefixo IS NOT NULL
+  AND v.cep_prefixo IS NOT NULL;
 """
 
 
@@ -214,15 +226,21 @@ def calcular_distancias(conexao) -> pd.DataFrame:
         distancia_km_media="mean", distancia_km_max="max").reset_index()
 
 
-def _mediana(conexao, coluna: str) -> float:
-    """Mediana (elemento central) de uma coluna numerica de produtos."""
-    return conexao.execute(f"""
-        SELECT {coluna} FROM produtos
-        WHERE {coluna} IS NOT NULL
-        ORDER BY {coluna}
-        LIMIT 1 OFFSET (SELECT COUNT(*) / 2 FROM produtos
-                        WHERE {coluna} IS NOT NULL)
-    """).fetchone()[0]
+def _medianas_produtos(conexao) -> tuple[float, float]:
+    """Medianas de peso e de volume dos produtos, em UMA leitura.
+
+    Correcao C1: o volume mediano agora e a mediana do volume REAL
+    de cada produto (comprimento x altura x largura), e nao o
+    produto das medianas das tres dimensoes, como era antes.
+    Linhas com alguma dimensao nula tem volume NaN e sao ignoradas
+    pela mediana.
+    """
+    produtos = pd.read_sql_query(
+        "SELECT peso_g, comprimento_cm, altura_cm, largura_cm "
+        "FROM produtos", conexao)
+    volume = (produtos["comprimento_cm"] * produtos["altura_cm"]
+              * produtos["largura_cm"])
+    return float(produtos["peso_g"].median()), float(volume.median())
 
 
 def montar_features(conexao) -> pd.DataFrame:
@@ -245,10 +263,7 @@ def montar_features(conexao) -> pd.DataFrame:
     df["num_parcelas"] = df["num_parcelas"].fillna(0).astype(int)
 
     # --- Peso e volume com imputacao pela mediana de produtos -------
-    peso_med = _mediana(conexao, "peso_g")
-    volume_med = (_mediana(conexao, "comprimento_cm")
-                  * _mediana(conexao, "altura_cm")
-                  * _mediana(conexao, "largura_cm"))
+    peso_med, volume_med = _medianas_produtos(conexao)
     df["peso_total_g"] = (df["peso_total_g_bruto"]
                           + df["qtd_itens_sem_peso"] * peso_med).round(0)
     df["volume_total_cm3"] = df["volume_bruto"] + df["qtd_sem_dimensao"] * volume_med
@@ -259,12 +274,13 @@ def montar_features(conexao) -> pd.DataFrame:
     df["distancia_km_media"] = df["distancia_km_media"].round(2)
     df["distancia_km_max"] = df["distancia_km_max"].round(2)
 
-    # --- Tempo de aprovacao: imputa a mediana ------------------------
-    mediana_aprov = df["tempo_aprovacao_horas"].median()
-    qtd_imputados = int(df["tempo_aprovacao_horas"].isna().sum())
-    df["tempo_aprovacao_horas"] = df["tempo_aprovacao_horas"].fillna(mediana_aprov)
-    logger.info(f"tempo_aprovacao_horas: {qtd_imputados} nulos imputados "
-                f"com a mediana ({mediana_aprov:.2f} h)")
+    # --- Tempo de aprovacao: nulos MANTIDOS (Correcao C1) ------------
+    # Antes a mediana era imputada aqui; agora o NaN fica na tabela e
+    # a imputacao acontece dentro do Pipeline do modelo, ajustada so
+    # no treino (sem vazamento de estatistica do teste).
+    qtd_nulos_aprov = int(df["tempo_aprovacao_horas"].isna().sum())
+    logger.info(f"tempo_aprovacao_horas: {qtd_nulos_aprov} nulos mantidos "
+                f"(imputacao fica no Pipeline do modelo)")
 
     # --- Derivadas ----------------------------------------------------
     df["frete_sobre_preco"] = (df["frete_total"] / df["valor_total"]).round(4)

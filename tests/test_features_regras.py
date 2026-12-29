@@ -103,7 +103,8 @@ def banco_mini(tmp_path):
       Porto Alegre (longe);
     - pedido o1 no prazo, com 2 itens de 2 vendedores e pagamento
       em 3 parcelas; pedido o2 atrasado, sem pagamento e sem data
-      de aprovação (imputação pela mediana).
+      de aprovação (o NaN é mantido desde a Correção C1 — a
+      imputação passou para o Pipeline do modelo).
     """
     caminho = tmp_path / "mini.db"
     con = sqlite3.connect(caminho)
@@ -198,5 +199,7 @@ class TestMontarFeaturesPontaAPonta:
         assert o2["atrasado"] == 1
         assert o2["pagamento_principal"] == "sem_pagamento"
         assert o2["num_parcelas"] == 0
-        # Aprovação ausente -> mediana dos demais (2,0 h, do o1)
-        assert o2["tempo_aprovacao_horas"] == pytest.approx(2.0)
+        # Aprovação ausente -> NaN mantido (Correção C1): a
+        # imputação pela mediana agora é do Pipeline do modelo,
+        # ajustada só no treino — não mais da tabela de features.
+        assert pd.isna(o2["tempo_aprovacao_horas"])

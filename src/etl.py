@@ -21,12 +21,12 @@ SCHEMA_PATH = BASE_DIR / "sql" / "schema.sql"
 logger = logging.getLogger(__name__)
 
 
-def carregar_csv(nome: str) -> pd.DataFrame:
+def carregar_csv(nome: str, **kwargs) -> pd.DataFrame:
     """Le um CSV da pasta data/ e devolve um DataFrame."""
     caminho = DATA_DIR / nome
     if not caminho.exists():
         raise FileNotFoundError(f"CSV nao encontrado: {caminho}")
-    return pd.read_csv(caminho)
+    return pd.read_csv(caminho, **kwargs)
 
 
 def _normalizar_cep(serie: pd.Series) -> pd.Series:
@@ -35,9 +35,24 @@ def _normalizar_cep(serie: pd.Series) -> pd.Series:
     Sem isso, o pandas le a coluna como numero e o prefixo '09790'
     vira 9790 - e a juncao com a tabela geo_prefixo (Fase 1) falha
     para todos os CEPs iniciados em 0 (ex.: interior de SP).
+    Vetorizado (Correcao C1): converte para texto, remove o sufixo
+    '.0' de valores lidos como float e trata vazio como ausente.
     """
-    return serie.apply(
-        lambda v: str(int(v)).zfill(5) if pd.notna(v) else v)
+    texto = serie.astype("string").str.strip()
+    texto = texto.str.removesuffix(".0")
+    texto = texto.replace("", pd.NA)
+    return texto.str.zfill(5)
+
+
+def _limpar_texto(serie: pd.Series) -> pd.Series:
+    """Texto livre limpo: strip nas pontas e string vazia vira NA.
+
+    Usado nas colunas de comentario das avaliacoes (Correcao C1):
+    sem isso, comentario em branco ('') contaria como texto
+    preenchido nas estatisticas de cobertura da Fase 8.
+    """
+    texto = serie.astype("string").str.strip()
+    return texto.replace("", pd.NA)
 
 
 def preparar_tabelas() -> dict[str, pd.DataFrame]:
@@ -102,12 +117,29 @@ def preparar_tabelas() -> dict[str, pd.DataFrame]:
         "payment_value": "valor",
     })
 
-    # --- Avaliacoes (so as colunas usadas na analise) ----------------
-    avaliacoes = carregar_csv("olist_order_reviews_dataset.csv").rename(columns={
+    # --- Avaliacoes (com os comentarios, base da Fase 8) -------------
+    # Correcao C1: titulo/mensagem do comentario entram no banco com
+    # nomes em portugues (convencao do schema) e higienizados -
+    # texto em branco vira NULL, senao a cobertura de comentarios
+    # da Fase 8 contaria string vazia como texto preenchido.
+    avaliacoes = carregar_csv(
+        "olist_order_reviews_dataset.csv",
+        dtype={"review_comment_title": str,
+               "review_comment_message": str},
+    ).rename(columns={
         "review_score": "nota",
+        "review_comment_title": "titulo_comentario",
+        "review_comment_message": "mensagem_comentario",
         "review_creation_date": "data_criacao",
         "review_answer_timestamp": "data_resposta",
-    })[["review_id", "order_id", "nota", "data_criacao", "data_resposta"]]
+    })
+    avaliacoes["titulo_comentario"] = _limpar_texto(
+        avaliacoes["titulo_comentario"])
+    avaliacoes["mensagem_comentario"] = _limpar_texto(
+        avaliacoes["mensagem_comentario"])
+    avaliacoes = avaliacoes[[
+        "review_id", "order_id", "nota", "titulo_comentario",
+        "mensagem_comentario", "data_criacao", "data_resposta"]]
 
     return {
         "clientes": clientes,

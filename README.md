@@ -414,8 +414,8 @@ próprios testes. São 34 testes:
   `features.montar_features` sobre um SQLite temporário com 2
   pedidos montados à mão — incluindo o cliente com o CEP
   gravado sem zero no banco — conferindo agregados, derivadas
-  (`frete_sobre_preco`, `preco_medio_item`), imputação e a
-  distância calculada.
+  (`frete_sobre_preco`, `preco_medio_item`), o NaN de aprovação
+  mantido (Correção C1) e a distância calculada.
 - **Regras do modelo** — distância > 4.500 km vira ausente e
   ativa a flag `distancia_ausente`; exatamente 4.500 km é
   distância válida (a regra é estrita); a divisão temporal
@@ -433,9 +433,9 @@ próprios testes. São 34 testes:
   viraram testes.
 - **Dados locais (pulados no CI)** — quando o banco e a
   `features_pedido.csv` existem na máquina, 2 testes conferem
-  os números de referência das fases (96.476 pedidos, 7.827
-  atrasos, 19.015 prefixos na geo). No CI eles são pulados
-  (`skipif`), não falham.
+  os números de referência das fases (96.476 pedidos, 6.535
+  atrasos pela régua por data da Correção C1, 19.015 prefixos
+  na geo). No CI eles são pulados (`skipif`), não falham.
 
 **O que a suíte NÃO cobre:** os notebooks (a validação deles é
 a execução registrada em cada fase), a interface do Streamlit
@@ -452,6 +452,34 @@ dependência chegam como pull requests e passam pelo CI antes
 de qualquer merge — é a mitigação direta do problema de
 reprodutibilidade da Fase 5, em que um scikit-learn novo
 quebrou a leitura do modelo salvo.
+
+## Correção C1 — régua de atraso por data e base de features
+
+Primeira etapa do plano de correção que saiu da revisão cruzada
+de código (dez/2026). O alvo `atrasado` tinha uma inconsistência:
+a comparação era por **timestamp**, então quem recebia **no dia
+prometido**, mas depois do horário estimado, contava como
+atraso. A régua agora é por **data** (`date(entrega) >
+date(estimada)`, com estimada obrigatoriamente preenchida):
+
+- `features_pedido` regenerada: **96.476 pedidos, 6.535
+  atrasados (6,77%)** — antes 7.827 (8,11%); a diferença de
+  1.292 é exatamente o grupo "entregue no dia, depois do
+  horário".
+- `tempo_aprovacao_horas` não é mais imputado na tabela (14
+  nulos mantidos): a imputação passou para dentro do Pipeline
+  do modelo, ajustada só no treino.
+- O volume mediano de produtos virou a mediana do volume real
+  (comprimento × altura × largura), calculada numa leitura só.
+- O ETL passou a carregar os comentários das avaliações
+  (`titulo_comentario`, `mensagem_comentario`, com texto em
+  branco virando NULL) — preparação da futura análise de texto;
+  cobertura: ~11,6 mil títulos e ~41,0 mil mensagens preenchidos
+  em 99.224 avaliações.
+
+Os números do modelo (Fase 3) ainda são os da régua antiga e
+serão refeitos na **Correção C2** (novo split temporal e
+retreino); os agregados do app, na C3.
 
 ## Limitações
 

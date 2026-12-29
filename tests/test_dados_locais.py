@@ -6,7 +6,12 @@ versionados (gerados pelo ETL a partir dos CSVs do Kaggle). Por
 isso cada um tem ``skipif``: no CI, onde os arquivos não existem,
 eles são pulados; na máquina de quem rodou o pipeline, eles
 conferem os números de referência das fases (96.476 pedidos
-entregues, 7.827 atrasos, 19.015 prefixos de CEP na geo).
+entregues, 6.535 atrasos, 19.015 prefixos de CEP na geo).
+
+Os atrasos seguem a régua por DATA da Correção C1 (dia da entrega
+> dia estimado): 6.535 (6,77%). Pela régua antiga (timestamp)
+eram 7.827 (8,11%) — 1.292 pedidos entregues no dia prometido
+contavam como atraso só pelo horário.
 """
 
 import sqlite3
@@ -29,8 +34,8 @@ so_local = pytest.mark.skipif(
 def test_features_pedido_confere_com_os_numeros_da_fase_1():
     df = pd.read_csv(FEATURES_CSV)
     assert len(df) == 96476
-    assert int(df["atrasado"].sum()) == 7827
-    assert df["atrasado"].mean() == pytest.approx(0.0811, abs=0.001)
+    assert int(df["atrasado"].sum()) == 6535
+    assert df["atrasado"].mean() == pytest.approx(0.0677, abs=0.001)
 
 
 @so_local

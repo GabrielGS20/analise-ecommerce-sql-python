@@ -179,6 +179,24 @@ mais chance de atrasar dos demais, combinando os sinais fracos.
 
 ## 11. Fase 3: o que você precisa saber defender
 
+> **Nota da Correção C1 (dez/2026):** a definição de `atrasado`
+> mudou. Antes a comparação entrega × estimada era por
+> timestamp, e 1.292 pedidos entregues **no dia prometido**
+> (depois do horário) contavam como atraso. A régua agora é por
+> **data**: atrasado = dia da entrega posterior ao dia estimado.
+> Com isso a `features_pedido` tem 6.535 atrasados (6,77%), e
+> não mais 7.827 (8,11%). Os números do modelo citados nesta
+> seção (taxas de treino/teste, AUC etc.) ainda são os da régua
+> antiga — serão refeitos na Correção C2, com novo split
+> temporal (treino/validação/teste). Se perguntarem, a resposta
+> é: "a definição do alvo foi corrigida na revisão do projeto;
+> o modelo está sendo retreinado sobre a régua nova". A C1
+> também moveu a imputação de `tempo_aprovacao_horas` da tabela
+> para dentro do Pipeline (ajustada só no treino) e fez o ETL
+> carregar os comentários das avaliações
+> (`titulo_comentario`/`mensagem_comentario`) para a futura
+> análise de texto.
+
 O modelo prevê atraso no momento da compra, treinado sobre a
 `features_pedido` (`src/treinar_modelo.py`, notebook
 `notebooks/02_modelo_atraso.ipynb`). Os pontos que um

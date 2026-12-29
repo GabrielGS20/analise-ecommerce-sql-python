@@ -28,7 +28,7 @@ SQL_DIR = BASE_DIR / "sql"
 def conectar(somente_leitura: bool = False) -> sqlite3.Connection:
     """Abre uma conexao com o banco principal do projeto."""
     if somente_leitura:
-        uri = f"file:{DB_PATH}?mode=ro"
+        uri = f"{DB_PATH.resolve().as_uri()}?mode=ro"
         return sqlite3.connect(uri, uri=True)
     return sqlite3.connect(DB_PATH)
 

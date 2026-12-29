@@ -1,0 +1,378 @@
+{
+  "fase": 8,
+  "universo": {
+    "comentarios_classificados": 12842,
+    "avaliacoes_unicas_pedidos_entregues": 95830,
+    "comentarios_nota_ate_3": 20193,
+    "comentarios_nota_ate_3_com_texto": 12842,
+    "cobertura_texto_nota_ate_3": 0.6359629574605061
+  },
+  "limiar_confianca": 0.4,
+  "modelo_embeddings": "intfloat/multilingual-e5-small",
+  "duelo_completo": true,
+  "duelo": {
+    "tfidf_palavras": {
+      "macro_f1_oof": 0.5061960784313725,
+      "weighted_f1_oof": 0.6512078431372549,
+      "por_classe": {
+        "entrega_atraso": {
+          "f1": 0.736,
+          "precisao": 0.71875,
+          "recall": 0.7540983606557377,
+          "suporte": 122
+        },
+        "produto_errado_ou_faltando": {
+          "f1": 0.7411764705882353,
+          "precisao": 0.75,
+          "recall": 0.7325581395348837,
+          "suporte": 86
+        },
+        "defeito_qualidade": {
+          "f1": 0.4266666666666667,
+          "precisao": 0.42105263157894735,
+          "recall": 0.43243243243243246,
+          "suporte": 37
+        },
+        "atendimento_vendedor": {
+          "f1": 0.06666666666666667,
+          "precisao": 0.07142857142857142,
+          "recall": 0.0625,
+          "suporte": 16
+        },
+        "preco_frete": {
+          "f1": 0.4,
+          "precisao": 0.4,
+          "recall": 0.4,
+          "suporte": 5
+        },
+        "outros_sem_causa": {
+          "f1": 0.6666666666666666,
+          "precisao": 0.6862745098039216,
+          "recall": 0.6481481481481481,
+          "suporte": 54
+        }
+      },
+      "matriz_confusao": [
+        [
+          92,
+          6,
+          6,
+          5,
+          3,
+          10
+        ],
+        [
+          12,
+          63,
+          7,
+          4,
+          0,
+          0
+        ],
+        [
+          6,
+          10,
+          16,
+          2,
+          0,
+          3
+        ],
+        [
+          10,
+          2,
+          1,
+          1,
+          0,
+          2
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          2,
+          1
+        ],
+        [
+          7,
+          3,
+          7,
+          2,
+          0,
+          35
+        ]
+      ],
+      "macro_f1_folds_media": 0.4884143157763998,
+      "macro_f1_folds_dp": 0.09138370625334326
+    },
+    "tfidf_palavras_char": {
+      "macro_f1_oof": 0.5773076012343621,
+      "weighted_f1_oof": 0.7125795579841124,
+      "por_classe": {
+        "entrega_atraso": {
+          "f1": 0.8031496062992126,
+          "precisao": 0.7727272727272727,
+          "recall": 0.8360655737704918,
+          "suporte": 122
+        },
+        "produto_errado_ou_faltando": {
+          "f1": 0.7888888888888889,
+          "precisao": 0.7553191489361702,
+          "recall": 0.8255813953488372,
+          "suporte": 86
+        },
+        "defeito_qualidade": {
+          "f1": 0.5753424657534246,
+          "precisao": 0.5833333333333334,
+          "recall": 0.5675675675675675,
+          "suporte": 37
+        },
+        "atendimento_vendedor": {
+          "f1": 0.25,
+          "precisao": 0.375,
+          "recall": 0.1875,
+          "suporte": 16
+        },
+        "preco_frete": {
+          "f1": 0.4,
+          "precisao": 0.4,
+          "recall": 0.4,
+          "suporte": 5
+        },
+        "outros_sem_causa": {
+          "f1": 0.6464646464646465,
+          "precisao": 0.7111111111111111,
+          "recall": 0.5925925925925926,
+          "suporte": 54
+        }
+      },
+      "matriz_confusao": [
+        [
+          102,
+          5,
+          3,
+          1,
+          3,
+          8
+        ],
+        [
+          8,
+          71,
+          4,
+          2,
+          0,
+          1
+        ],
+        [
+          4,
+          8,
+          21,
+          1,
+          0,
+          3
+        ],
+        [
+          8,
+          5,
+          0,
+          3,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          2,
+          1
+        ],
+        [
+          9,
+          5,
+          7,
+          1,
+          0,
+          32
+        ]
+      ],
+      "macro_f1_folds_media": 0.5598236390788063,
+      "macro_f1_folds_dp": 0.05331964886454012
+    },
+    "embeddings_e5_small": {
+      "macro_f1_oof": 0.5745205763108577,
+      "weighted_f1_oof": 0.6630879239047397,
+      "por_classe": {
+        "entrega_atraso": {
+          "f1": 0.7130434782608696,
+          "precisao": 0.7592592592592593,
+          "recall": 0.6721311475409836,
+          "suporte": 122
+        },
+        "produto_errado_ou_faltando": {
+          "f1": 0.7532467532467533,
+          "precisao": 0.8529411764705882,
+          "recall": 0.6744186046511628,
+          "suporte": 86
+        },
+        "defeito_qualidade": {
+          "f1": 0.4594594594594595,
+          "precisao": 0.4594594594594595,
+          "recall": 0.4594594594594595,
+          "suporte": 37
+        },
+        "atendimento_vendedor": {
+          "f1": 0.2608695652173913,
+          "precisao": 0.2,
+          "recall": 0.375,
+          "suporte": 16
+        },
+        "preco_frete": {
+          "f1": 0.5882352941176471,
+          "precisao": 0.4166666666666667,
+          "recall": 1.0,
+          "suporte": 5
+        },
+        "outros_sem_causa": {
+          "f1": 0.6722689075630253,
+          "precisao": 0.6153846153846154,
+          "recall": 0.7407407407407407,
+          "suporte": 54
+        }
+      },
+      "matriz_confusao": [
+        [
+          82,
+          4,
+          8,
+          11,
+          4,
+          13
+        ],
+        [
+          10,
+          58,
+          5,
+          7,
+          2,
+          4
+        ],
+        [
+          4,
+          2,
+          17,
+          5,
+          1,
+          8
+        ],
+        [
+          7,
+          2,
+          1,
+          6,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          5,
+          0
+        ],
+        [
+          5,
+          2,
+          6,
+          1,
+          0,
+          40
+        ]
+      ],
+      "macro_f1_folds_media": 0.5606342680346936,
+      "macro_f1_folds_dp": 0.046977228629586615
+    }
+  },
+  "vencedor": "tfidf_palavras_char",
+  "oof_confiantes_vencedor": {
+    "macro_f1": 0.6421544198660903,
+    "cobertura": 0.475
+  },
+  "classificacao_universo": {
+    "confiantes": 6726,
+    "incertos": 6116,
+    "pct_incertos": 0.47624980532627315,
+    "distribuicao_temas": {
+      "entrega_atraso": {
+        "comentarios": 2625,
+        "participacao": 0.20440741317551783
+      },
+      "produto_errado_ou_faltando": {
+        "comentarios": 2192,
+        "participacao": 0.1706899236878991
+      },
+      "defeito_qualidade": {
+        "comentarios": 879,
+        "participacao": 0.0684472823547734
+      },
+      "atendimento_vendedor": {
+        "comentarios": 144,
+        "participacao": 0.011213206665628406
+      },
+      "preco_frete": {
+        "comentarios": 90,
+        "participacao": 0.0070082541660177545
+      },
+      "outros_sem_causa": {
+        "comentarios": 796,
+        "participacao": 0.06198411462389036
+      },
+      "incerto": {
+        "comentarios": 6116,
+        "participacao": 0.47624980532627315
+      }
+    }
+  },
+  "suporte_ouro_por_tema": {
+    "entrega_atraso": 122,
+    "produto_errado_ou_faltando": 86,
+    "defeito_qualidade": 37,
+    "atendimento_vendedor": 16,
+    "preco_frete": 5,
+    "outros_sem_causa": 54
+  },
+  "suporte_treino_final_por_tema": {
+    "entrega_atraso": 131,
+    "produto_errado_ou_faltando": 91,
+    "defeito_qualidade": 39,
+    "atendimento_vendedor": 16,
+    "preco_frete": 18,
+    "outros_sem_causa": 55
+  },
+  "cruzamentos": {
+    "comentarios_com_cluster": 5688,
+    "categorias_incluidas": [
+      "automotivo",
+      "bebes",
+      "beleza_saude",
+      "brinquedos",
+      "cama_mesa_banho",
+      "cool_stuff",
+      "eletronicos",
+      "esporte_lazer",
+      "ferramentas_jardim",
+      "informatica_acessorios",
+      "moveis_decoracao",
+      "moveis_escritorio",
+      "papelaria",
+      "perfumaria",
+      "relogios_presentes",
+      "sem_categoria",
+      "telefonia",
+      "utilidades_domesticas"
+    ],
+    "min_comentarios_categoria": 100
+  },
+  "kappa_status": "pendente — re-rotulagem cega de 30 comentários prevista para 2–3 dias após a rotulagem original"
+}

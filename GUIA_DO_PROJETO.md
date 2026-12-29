@@ -554,3 +554,88 @@ análise:
   pipeline de dados precisa quando roda sem ninguém olhando.
   O comportamento dos scripts não mudou; os testes e a
   execução dos scripts leves depois da troca provam isso.
+
+## 15. Fase 8: o que você precisa saber defender
+
+A Fase 8 (Radar de Insatisfação) classifica os comentários de
+nota <= 3 em 6 temas com NLP. É a fase em que o projeto sai do
+dado estruturado e entra em texto — e a defesa dela é quase
+toda sobre MÉTODO, não sobre o algoritmo.
+
+- **Por que um conjunto de ouro rotulado por você?** Porque
+  sem régua própria, "o modelo acerta" não significa nada.
+  Você sorteou 320 comentários do universo com amostragem
+  estratificada (nota × atrasado), escreveu um protocolo de
+  rotulagem (definição de cada tema + regra de desempate para
+  casos mistos) e rotulou tudo à mão. É esse conjunto que mede
+  os modelos — e é trabalho que nenhum modelo pronto substitui.
+- **Por que validação cruzada AGRUPADA pelo texto?** A base
+  tem comentários repetidos ou quase ("não recebi o produto"
+  aparece dezenas de vezes). Num CV comum, o mesmo texto cai
+  no treino e no teste e o modelo "acerta" por decoreba — a
+  métrica infla. Agrupando pelo texto normalizado
+  (`StratifiedGroupKFold`), texto igual fica sempre do mesmo
+  lado. Se perguntarem "qual o vazamento clássico de NLP que
+  você evitou?", é esse.
+- **TF-IDF ganhou de embeddings — isso não é fracasso?** Não:
+  é o resultado do duelo, que existia para medir em vez de
+  presumir. Macro-F1 OOF: TF-IDF palavras+caracteres 0,577 ×
+  embeddings e5-small 0,575 — empate técnico (nos folds,
+  0,560 ± 0,053 × 0,561 ± 0,047). Com só 320 exemplos, o
+  modelo pré-treinado não abre vantagem; o TF-IDF com n-gramas
+  de caracteres ainda é robusto a erro de digitação e flexão
+  do português informal. O critério de escolha (Macro-F1 OOF)
+  foi declarado ANTES de rodar — e foi seguido mesmo com o
+  embeddings sendo o candidato "mais moderno".
+- **Por que existe a categoria `incerto`?** Porque forçar um
+  tema em previsão fraca contamina todos os cruzamentos. Com
+  limiar de confiança 0,40, 47,6% do universo ficou `incerto`
+  — número alto, registrado sem maquiagem: com 350 exemplos de
+  treino, metade dos comentários não atinge confiança
+  suficiente. Nos que passam, o Macro-F1 sobe de 0,577 para
+  0,642. A troca cobertura × confiabilidade é explícita e
+  quantificada, não escondida. E `incerto` nunca é jogado em
+  "outros/sem causa": esse é um tema real (reclamação sem
+  causa identificável), não lixeira.
+- **Qual é o viés de seleção — e por que ele não invalida?**
+  Só entra quem escreveu texto e deu nota <= 3: 12.842 de
+  20.193 avaliações únicas com nota <= 3 (cobertura de
+  63,6%). Quem avalia sem comentar pode reclamar de outras
+  coisas, então os percentuais descrevem "quem comenta", não
+  "quem está insatisfeito". A fase declara isso na aba do app
+  e no relatório — viés declarado e delimitado é ciência;
+  viés escondido é propaganda.
+- **Por que o suplemento de 30 não entra na avaliação?** Ele
+  foi pré-filtrado por palavras de preço/frete para reforçar
+  a classe rara no treino final (o ouro tinha só 5 exemplos
+  de `preco_frete`). Como a seleção dele NÃO foi aleatória,
+  avaliar com ele viciaria a régua a favor dessa classe. Ele
+  treina; quem mede é só o ouro. Separar "dado de treino" de
+  "dado de medição" quando as coletas diferem é o ponto.
+- **E a privacidade dos comentários?** O texto cru nunca sai
+  do ambiente local: o GitHub recebe só `review_id` +
+  `order_id` + rótulo (`rotulos_avaliacoes.csv`), agregados e
+  2–3 exemplos por tema com PII mascarada por regex (e-mail,
+  CPF/CNPJ, telefone, sequências longas de dígitos viram
+  marcadores; preços e datas são preservados porque não são
+  PII). As previsões completas ficam num CSV local fora do
+  Git. Os exemplos publicados foram relidos um a um antes do
+  commit — máscara automática é a primeira linha, não a única.
+- **O que os cruzamentos respondem de negócio?** A pergunta
+  central era "sem atraso, do que reclamam?": nos pedidos no
+  prazo, o tema líder é **produto errado ou faltando** (2.098
+  comentários com tema) — insatisfação sem atraso é problema
+  de expedição, não de transporte. E no cluster-problema da
+  Fase 4, 46,3% dos comentários com tema são de entrega/
+  atraso (contra 34,9–39,0% nos outros clusters): o grupo
+  ruim é ruim desproporcionalmente em logística. São os dois
+  números para citar.
+- **Quais as fraquezas honestas da fase?** Três, todas
+  documentadas: (1) `atendimento_vendedor` é fraco (F1 0,25 —
+  só 16 exemplos no ouro e fronteira difusa com os outros
+  temas); (2) `preco_frete` tem F1 0,40 medido sobre suporte
+  de 5 — indicativo, não medido com precisão; (3) a
+  consistência do rotulador (Kappa da re-rotulagem cega de 30
+  comentários) está prevista para 2–3 dias após a rotulagem e
+  ainda não foi medida. Saber listar as fraquezas com número
+  é o que separa projeto sério de vitrine.

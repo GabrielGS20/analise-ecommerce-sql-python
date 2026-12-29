@@ -1,0 +1,13 @@
+tema,atrasado,comentarios,participacao
+atendimento_vendedor,0,111,0.01650312221231044
+atendimento_vendedor,1,33,0.004906333630686887
+defeito_qualidade,0,842,0.12518584597085936
+defeito_qualidade,1,37,0.005501040737436813
+entrega_atraso,0,906,0.13470115967885815
+entrega_atraso,1,1719,0.25557537912578054
+outros_sem_causa,0,720,0.10704727921498662
+outros_sem_causa,1,76,0.011299435028248588
+preco_frete,0,81,0.012042818911685994
+preco_frete,1,9,0.0013380909901873326
+produto_errado_ou_faltando,0,2098,0.311923877490336
+produto_errado_ou_faltando,1,94,0.013975617008623252

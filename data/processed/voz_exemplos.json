@@ -1,0 +1,104 @@
+{
+  "entrega_atraso": [
+    {
+      "texto": "Ainda não recebi o meu produto o prazo de entrega era até 23/03 e até agora não chegou.",
+      "confianca": 0.9201,
+      "nota": 1
+    },
+    {
+      "texto": "produto não chegou ainda não recebi a encomenda até agora!",
+      "confianca": 0.879,
+      "nota": 1
+    },
+    {
+      "texto": "Entrega atrasada Ainda não recebi o produto...",
+      "confianca": 0.8664,
+      "nota": 1
+    }
+  ],
+  "produto_errado_ou_faltando": [
+    {
+      "texto": "Comprei dois Kits porém apenas um veio completo. O outro kit veio apenas a tinta preta",
+      "confianca": 0.913,
+      "nota": 1
+    },
+    {
+      "texto": "3 Comprei 2 robozinho e paguei e veio so 1 robo de 50 unidades comprei 2 robo pra vim 100 unidades e veio so 1",
+      "confianca": 0.8782,
+      "nota": 2
+    },
+    {
+      "texto": "Pedido veio errado Comprei duas unidades, foi entregue somente uma.",
+      "confianca": 0.8747,
+      "nota": 3
+    }
+  ],
+  "defeito_qualidade": [
+    {
+      "texto": "O relogio não esta funcionando. Nao esta quebrado. Mas nao funciona com a pilha de jeito nenhum. Veio com defeito",
+      "confianca": 0.8406,
+      "nota": 1
+    },
+    {
+      "texto": "VEIO COM DEFEITO, O TECLADO NÃO FUNCIONA.",
+      "confianca": 0.8398,
+      "nota": 3
+    },
+    {
+      "texto": "Produto já veio com defeito não funciona",
+      "confianca": 0.834,
+      "nota": 1
+    }
+  ],
+  "atendimento_vendedor": [
+    {
+      "texto": "me encaminharam um email informando que houve 'problema' com a entrega, já entrei em contato para saber o que houve, se iam devolver o dinheiro ou prorrogar o prazo da entrega e não me deram resposta",
+      "confianca": 0.7617,
+      "nota": 2
+    },
+    {
+      "texto": "Minha solicitação de devolução do produto não foi respondida pelo vendedor targaryen, mesmo estando dentro do prazo legal para desistência em compras on-line.",
+      "confianca": 0.7507,
+      "nota": 1
+    },
+    {
+      "texto": "Recebi o produto errado! Recebi o produto errado e a central de atendimento é muito ruim, não consigo entrar em contato, respondem email quando querem e não resolvem meu problema!",
+      "confianca": 0.7425,
+      "nota": 1
+    }
+  ],
+  "preco_frete": [
+    {
+      "texto": "vcs podiam abaixar o valor do frete e colocar de vez enquando frete gratis,seu frete e muito caro!!!!",
+      "confianca": 0.8961,
+      "nota": 3
+    },
+    {
+      "texto": "paguei frete, mas tive que retirar o produto nos correios quero o valor só frete de volta",
+      "confianca": 0.8477,
+      "nota": 3
+    },
+    {
+      "texto": "Frete Achei o frete muito caro, pois fiz duas compras conjuntas.",
+      "confianca": 0.8423,
+      "nota": 3
+    }
+  ],
+  "outros_sem_causa": [
+    {
+      "texto": "Bom mdjdubdhdudbbshsisbsbjsusbshdidbdbdj",
+      "confianca": 0.8649,
+      "nota": 3
+    },
+    {
+      "texto": "Muito Bom Gostei do produto e chegou antes do prazo.",
+      "confianca": 0.8016,
+      "nota": 3
+    },
+    {
+      "texto": "Bom Gostei do produto será muito útil, recomendo a loja.",
+      "confianca": 0.7963,
+      "nota": 3
+    }
+  ]
+}

@@ -17,6 +17,17 @@ data/processed/*
 !data/processed/previsao_demanda.csv
 !data/processed/previsao_metricas.json
 !data/processed/simulador_defaults.json
+# Excecao: os artefatos leves da Fase 8 (rotulos SEM texto cru e os
+# agregados da aba "Voz do cliente"). As predicoes completas
+# (data/avaliacoes_classificadas.csv) ficam fora do Git pela regra
+# data/*.csv acima: sao regeraveis e grandes.
+!data/processed/rotulos_avaliacoes.csv
+!data/processed/voz_tema_nota.csv
+!data/processed/voz_tema_atraso.csv
+!data/processed/voz_tema_cluster.csv
+!data/processed/voz_tema_categoria.csv
+!data/processed/voz_exemplos.json
+!data/processed/voz_metricas.json
 
 # Ambiente virtual e caches do Python
 venv/

@@ -1,0 +1,30 @@
+tema,nome_cluster,comentarios,participacao
+atendimento_vendedor,Alto atraso e pior nota,14,0.0024613220815752463
+atendimento_vendedor,Grandes vendedores,66,0.011603375527426161
+atendimento_vendedor,Interestaduais eficientes,22,0.003867791842475387
+atendimento_vendedor,Locais de ticket baixo e frete pesado,15,0.0026371308016877636
+atendimento_vendedor,Premium de ticket alto,3,0.0005274261603375527
+defeito_qualidade,Alto atraso e pior nota,90,0.015822784810126583
+defeito_qualidade,Grandes vendedores,446,0.07841068917018285
+defeito_qualidade,Interestaduais eficientes,105,0.018459915611814346
+defeito_qualidade,Locais de ticket baixo e frete pesado,123,0.021624472573839662
+defeito_qualidade,Premium de ticket alto,16,0.0028129395218002813
+entrega_atraso,Alto atraso e pior nota,303,0.05327004219409283
+entrega_atraso,Grandes vendedores,1286,0.22609001406469761
+entrega_atraso,Interestaduais eficientes,285,0.05010548523206751
+entrega_atraso,Locais de ticket baixo e frete pesado,305,0.053621659634317864
+entrega_atraso,Premium de ticket alto,38,0.006680731364275668
+outros_sem_causa,Alto atraso e pior nota,53,0.009317862165963432
+outros_sem_causa,Grandes vendedores,391,0.06874120956399438
+outros_sem_causa,Interestaduais eficientes,105,0.018459915611814346
+outros_sem_causa,Locais de ticket baixo e frete pesado,93,0.016350210970464137
+outros_sem_causa,Premium de ticket alto,13,0.0022855133614627285
+preco_frete,Alto atraso e pior nota,9,0.0015822784810126582
+preco_frete,Grandes vendedores,41,0.007208157524613221
+preco_frete,Interestaduais eficientes,9,0.0015822784810126582
+preco_frete,Locais de ticket baixo e frete pesado,18,0.0031645569620253164
+produto_errado_ou_faltando,Alto atraso e pior nota,186,0.03270042194092827
+produto_errado_ou_faltando,Grandes vendedores,1064,0.18706047819971872
+produto_errado_ou_faltando,Interestaduais eficientes,290,0.0509845288326301
+produto_errado_ou_faltando,Locais de ticket baixo e frete pesado,268,0.047116736990154715
+produto_errado_ou_faltando,Premium de ticket alto,31,0.005450070323488045

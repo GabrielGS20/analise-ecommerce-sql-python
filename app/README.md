@@ -32,13 +32,15 @@ streamlit run app/streamlit_app.py
 
 ## Arquivos
 
-- `streamlit_app.py` — o app, com 5 seções na barra lateral:
+- `streamlit_app.py` — o app, com 6 seções na barra lateral:
   **Visão geral** (KPIs e achados da EDA), **Modelo de
   atraso** (métricas de `models/metricas_modelo.json`),
   **Simulador** (o artefato da Fase 3 respondendo a um pedido
   hipotético), **Previsão de demanda** (série semanal e
-  backtest da Fase 4) e **Segmentação de vendedores**
-  (clusters da Fase 4).
+  backtest da Fase 4), **Segmentação de vendedores**
+  (clusters da Fase 4) e **Voz do cliente** (Fase 8: temas
+  dos comentários de insatisfação, dos artefatos
+  `voz_*` de `src/classificar_avaliacoes.py`).
 - `simulador.py` — a lógica do simulador sem dependência de
   Streamlit: monta a entrada no schema exato de
   `src/treinar_modelo.py` (defaults = medianas do treino,

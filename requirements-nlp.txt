@@ -1,0 +1,24 @@
+# Fase 8 — dependências de NLP do Radar de Insatisfação.
+#
+# Ambiente SEPARADO do requirements.txt principal, de propósito:
+# o sentence-transformers puxa torch/transformers (GBs) e versões
+# próprias de dependências; misturar com o ambiente principal
+# arriscaria o pin sagrado do projeto (scikit-learn==1.5.2, que
+# serializa/desserializa o artefato da Fase 3). Aqui o MESMO pin é
+# repetido, para os dois ambientes enxergarem o sklearn idêntico.
+#
+# Instalação (venv próprio, torch só de CPU — o projeto não usa GPU):
+#
+#   python -m venv ~/venv-nlp
+#   ~/venv-nlp/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   ~/venv-nlp/bin/pip install -r requirements-nlp.txt
+#
+# O torch entra no passo separado porque o índice padrão (PyPI)
+# traria a roda com CUDA (~vários GB); a roda de CPU tem ~200 MB.
+# Com o torch já instalado, o `pip install -r` abaixo o encontra
+# satisfeito e não o substitui.
+pandas>=3.1.2
+numpy>=2
+scikit-learn==1.5.2
+sentence-transformers>=3,<4
+torch>=2

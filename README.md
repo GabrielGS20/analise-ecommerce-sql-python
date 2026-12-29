@@ -51,6 +51,7 @@ Fonte: https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce
 projeto-dados-sql-python/
 ├── README.md
 ├── requirements.txt
+├── requirements-nlp.txt    # Fase 8: ambiente separado de NLP (venv próprio)
 ├── dashboard.html          # dashboard gerado (abrir no navegador)
 ├── data/                   # CSVs brutos e o banco olist.db (gerado)
 │   └── processed/          # features_pedido.csv (Fase 1), vendedores_segmentados.csv (Fase 4) e agregados leves do app (Fase 5)
@@ -65,7 +66,10 @@ projeto-dados-sql-python/
 │   ├── geo.py              # Fase 1: geolocalização por prefixo de CEP
 │   ├── features.py         # Fase 1: gera a tabela features_pedido
 │   ├── treinar_modelo.py   # Fase 3: treina/avalia o modelo de atraso
-│   └── gerar_agregados_app.py  # Fase 5: gera os agregados leves que o app lê
+│   ├── gerar_agregados_app.py  # Fase 5: gera os agregados leves que o app lê
+│   ├── texto.py            # Fase 8: utilidades de texto (limpeza, normalização, máscara de PII)
+│   ├── exportar_rotulos.py # Fase 8: consolida os rótulos manuais (só ids + tema, sem texto)
+│   └── classificar_avaliacoes.py  # Fase 8: duelo de classificadores de temas + agregados da aba Voz do cliente
 ├── models/                 # Fase 3: modelo_atraso.joblib + metricas_modelo.json
 ├── notebooks/              # Fases 2-4: EDA, modelo, previsão e segmentação (ver README da pasta)
 ├── app/                    # Fase 5: dashboard Streamlit + simulador (ver README da pasta)
@@ -74,7 +78,8 @@ projeto-dados-sql-python/
     ├── eda_achados.md            # Fase 2: achados da EDA
     ├── modelo_resultados.md      # Fase 3: métricas do modelo de atraso
     ├── previsao_resultados.md    # Fase 4: backtest e previsão de demanda
-    └── segmentacao_resultados.md # Fase 4: clusters de vendedores
+    ├── segmentacao_resultados.md # Fase 4: clusters de vendedores
+    └── voz_cliente_resultados.md # Fase 8: duelo de NLP, distribuição de temas e limitações
 ```
 
 ## Como rodar
@@ -641,6 +646,97 @@ problemas próprios apontados na revisão.
 O dashboard foi regenerado (`python src/analise.py`): no
 `resumo_resultados.md` só mudam Q5 e Q6 — capa, Q1–Q4 e
 Q7–Q11 intactos.
+
+## Fase 8 — Radar de Insatisfação (NLP nos comentários)
+
+A pergunta que faltava: **quando o cliente dá nota baixa SEM
+ter havido atraso, do que ele está reclamando?** O modelo da
+Fase 3 prevê o atraso e a Fase 2 mediu o estrago dele na nota;
+ninguém tinha lido o texto de quem reclamou. A Fase 8 lê: um
+classificador de temas sobre os comentários de insatisfação
+(nota <= 3, com texto), em 6 temas operacionais — entrega/
+atraso, produto errado ou faltando, defeito/qualidade,
+atendimento/vendedor, preço/frete e outros/sem causa.
+
+O desenho (o rigor é o produto):
+
+- **Conjunto de ouro próprio:** 320 comentários sorteados do
+  universo com amostragem estratificada (nota × atrasado) e
+  rotulados à mão pelo autor, com protocolo escrito. É a régua
+  de avaliação de tudo.
+- **Duelo honesto:** 3 candidatos comparados por Macro-F1 em
+  validação cruzada estratificada **agrupada pelo texto
+  normalizado** (textos iguais nunca caem em folds diferentes —
+  senão a métrica infla). Um suplemento de 30 comentários
+  pré-filtrados reforça a classe rara (`preco_frete`, só 5 no
+  ouro) **apenas no treino final**, nunca na avaliação.
+- **Limiar de confiança:** previsão abaixo de 0,40 vira a
+  categoria separada `incerto` — nunca é despejada em
+  "outros/sem causa", que é um tema de verdade.
+- **Privacidade:** o texto cru nunca é versionado. O repo tem
+  só ids + rótulos (`rotulos_avaliacoes.csv`), agregados e
+  exemplos com PII mascarada.
+
+Resultados do duelo (Macro-F1 OOF no ouro):
+
+| Candidato | Macro-F1 (OOF) | Folds (média ± dp) |
+|---|---|---|
+| TF-IDF palavras (1–2g) + logística | 0,506 | 0,488 ± 0,091 |
+| **TF-IDF palavras + caracteres (3–5g) + logística** | **0,577** | 0,560 ± 0,053 |
+| Embeddings e5-small (congelado) + logística | 0,575 | 0,561 ± 0,047 |
+
+Empate técnico entre TF-IDF com caracteres e embeddings —
+pelo critério pré-declarado (Macro-F1 OOF), venceu o TF-IDF.
+Com 320 exemplos rotulados, o modelo pré-treinado não abriu
+vantagem que justificasse o custo; o duelo existia justamente
+para medir isso em vez de presumir. Por classe, o vencedor é
+forte nos temas grandes (entrega/atraso F1 0,80; produto
+errado/faltando 0,79) e fraco nos raros (atendimento 0,25;
+preço/frete 0,40, com suporte de só 5 no ouro).
+
+No universo de **12.842 comentários** (cobertura de 63,6% das
+avaliações únicas com nota <= 3 — o resto não tem texto):
+
+- **52,4% receberam tema; 47,6% ficaram `incerto`.** É muito —
+  registrado sem maquiagem: com 350 exemplos de treino, metade
+  do universo não passa no limiar de 0,40. Nos comentários em
+  que o modelo confia, o Macro-F1 (OOF) sobe de 0,577 para
+  0,642: o limiar troca cobertura por confiabilidade, e os
+  cruzamentos usam só os 6.726 comentários com tema.
+- **A resposta da pergunta central:** entre os pedidos
+  entregues **no prazo**, o tema líder é **produto errado ou
+  faltando** (2.098 comentários com tema) — a insatisfação sem
+  atraso é, antes de tudo, um problema de expedição/conferência,
+  não de logística de entrega. Defeito/qualidade é quase
+  exclusivo de pedido no prazo (842 × 37 atrasado). Nos
+  atrasados, entrega/atraso domina (58% dos com tema), como
+  esperado.
+- **Tema × cluster:** no cluster-problema da Fase 4 ("Alto
+  atraso e pior nota"), 46,3% dos comentários com tema são de
+  entrega/atraso, contra 34,9–39,0% nos demais clusters — o
+  problema daquele grupo é desproporcionalmente logístico.
+
+A aba **"Voz do cliente"** do app Streamlit mostra os
+cruzamentos (tema × atraso/nota/cluster/categoria), a tabela
+do duelo e exemplos reais com PII mascarada — nenhum número
+digitado à mão, tudo lido dos artefatos de
+`src/classificar_avaliacoes.py`.
+
+Como rodar (ambiente de NLP separado, para não tocar no pin
+do scikit-learn do ambiente principal):
+
+```bash
+python -m venv ~/venv-nlp
+~/venv-nlp/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+~/venv-nlp/bin/pip install -r requirements-nlp.txt
+~/venv-nlp/bin/python src/classificar_avaliacoes.py
+```
+
+Pendência registrada: a **re-rotulagem cega de 30
+comentários** (consistência intra-rotulador, Kappa de Cohen)
+está prevista para 2–3 dias após a rotulagem original e entra
+como atualização desta seção quando for feita. Detalhes em
+`output/voz_cliente_resultados.md`.
 
 ## Limitações
 

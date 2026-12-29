@@ -19,6 +19,9 @@ Fontes de dados (nenhum número de resultado é digitado na mão):
 - Previsão: ``data/processed/demanda_semanal.csv``,
   ``previsao_demanda.csv`` e ``previsao_metricas.json`` (Fase 4).
 - Segmentação: ``data/processed/vendedores_segmentados.csv`` (Fase 4).
+- Voz do cliente: ``data/processed/voz_metricas.json``,
+  ``voz_tema_*.csv`` e ``voz_exemplos.json`` (Fase 8, gerados por
+  ``src/classificar_avaliacoes.py`` no ambiente de NLP).
 
 Se um artefato local faltar, a seção mostra uma mensagem clara
 dizendo o que rodar para gerá-lo, em vez de um traceback.
@@ -539,19 +542,221 @@ def secao_segmentacao():
         "`output/segmentacao_resultados.md`.")
 
 
+TEMAS_VOZ = {
+    "entrega_atraso": "Entrega/atraso",
+    "produto_errado_ou_faltando": "Produto errado ou faltando",
+    "defeito_qualidade": "Defeito/qualidade",
+    "atendimento_vendedor": "Atendimento/vendedor",
+    "preco_frete": "Preço/frete",
+    "outros_sem_causa": "Outros/sem causa",
+    "incerto": "Incerto (confiança baixa)",
+}
+
+
+def _pivot_pct(df, linhas, colunas, normalizar_por):
+    """Pivot de contagens → % dentro de cada grupo da normalização.
+
+    ``normalizar_por="coluna"``: cada coluna soma 100% (a leitura
+    é "dentro deste grupo, como os temas se dividem").
+    ``normalizar_por="linha"``: cada linha soma 100%.
+    """
+    p = (df.pivot_table(index=linhas, columns=colunas,
+                        values="comentarios", aggfunc="sum",
+                        fill_value=0))
+    if normalizar_por == "coluna":
+        return p.div(p.sum(axis=0), axis=1) * 100
+    return p.div(p.sum(axis=1), axis=0) * 100
+
+
+def secao_voz_cliente():
+    st.header("Voz do cliente — Radar de Insatisfação (Fase 8)")
+    exigir(PROCESSED / "voz_metricas.json",
+           "`~/venv-nlp/bin/python src/classificar_avaliacoes.py` "
+           "(ambiente de NLP — ver README, seção da Fase 8)")
+    m = carregar_json(PROCESSED / "voz_metricas.json")
+    univ = m["universo"]
+    classif = m["classificacao_universo"]
+    dist = classif["distribuicao_temas"]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Comentários classificados",
+              fmt_int(univ["comentarios_classificados"]))
+    c2.metric("Cobertura (nota ≤ 3 com texto)",
+              fmt_pct(univ["cobertura_texto_nota_ate_3"]))
+    c3.metric("Com tema definido",
+              fmt_pct(classif["confiantes"]
+                      / univ["comentarios_classificados"]))
+    c4.metric("Incertos (confiança < "
+              f"{m['limiar_confianca']:.2f})",
+              fmt_pct(classif["pct_incertos"]))
+    lider = max((t for t in dist if t != "incerto"),
+                key=lambda t: dist[t]["comentarios"])
+    st.markdown(
+        f"O tema mais frequente é **{TEMAS_VOZ[lider]}** "
+        f"({fmt_pct(dist[lider]['participacao'])} dos comentários "
+        "classificados). Os temas vêm de um classificador de NLP "
+        f"(`{m['vencedor']}`) escolhido num duelo com conjunto de "
+        "ouro rotulado à mão — detalhes no fim da seção.")
+    st.warning(
+        "**Viés de seleção:** entram só avaliações com nota ≤ 3 de "
+        "quem escreveu texto — "
+        f"{fmt_int(univ['comentarios_nota_ate_3_com_texto'])} de "
+        f"{fmt_int(univ['comentarios_nota_ate_3'])} avaliações "
+        "únicas com nota ≤ 3 "
+        f"({fmt_pct(univ['cobertura_texto_nota_ate_3'])}). Quem "
+        "avalia sem comentar pode reclamar de outras coisas. "
+        "Previsões com confiança abaixo do limiar viram a categoria "
+        "**incerto** e ficam FORA dos cruzamentos abaixo — nunca "
+        "são jogadas em 'outros/sem causa', que é um tema de "
+        "verdade (reclamação sem causa identificável).")
+
+    exigir(PROCESSED / "voz_tema_atraso.csv",
+           "`~/venv-nlp/bin/python src/classificar_avaliacoes.py`")
+    at = carregar_csv(PROCESSED / "voz_tema_atraso.csv")
+    at["situacao"] = at["atrasado"].map({0: "No prazo", 1: "Atrasado"})
+    pct_at = _pivot_pct(at, "tema", "situacao", "coluna") \
+        .reset_index().melt(id_vars="tema", var_name="situacao",
+                            value_name="pct")
+    pct_at["tema"] = pct_at["tema"].map(TEMAS_VOZ)
+    fig = px.bar(pct_at, x="tema", y="pct", color="situacao",
+                 barmode="group",
+                 labels={"tema": "Tema", "pct": "% dos comentários "
+                         "do grupo", "situacao": "Entrega"},
+                 title="Tema × atraso — o que explica a nota baixa "
+                       "quando NÃO houve atraso?")
+    st.plotly_chart(fig, use_container_width=True)
+    tab = at.pivot_table(index="tema", columns="situacao",
+                         values="comentarios", aggfunc="sum",
+                         fill_value=0)
+    lider_prazo = tab["No prazo"].idxmax()
+    lider_atraso = tab["Atrasado"].idxmax()
+    st.markdown(
+        "Nos pedidos **atrasados**, o tema líder é "
+        f"**{TEMAS_VOZ[lider_atraso]}** — esperado. A resposta da "
+        "pergunta central da fase está no outro grupo: nos pedidos "
+        "**entregues no prazo**, quem dá nota baixa reclama "
+        f"principalmente de **{TEMAS_VOZ[lider_prazo]}** "
+        f"({fmt_int(tab.loc[lider_prazo, 'No prazo'])} comentários "
+        "com tema). É a insatisfação que o modelo de atraso, "
+        "sozinho, não enxerga.")
+
+    exigir(PROCESSED / "voz_tema_nota.csv",
+           "`~/venv-nlp/bin/python src/classificar_avaliacoes.py`")
+    nt = carregar_csv(PROCESSED / "voz_tema_nota.csv")
+    pct_nt = _pivot_pct(nt, "tema", "nota", "coluna") \
+        .reset_index().melt(id_vars="tema", var_name="nota",
+                            value_name="pct")
+    pct_nt["tema"] = pct_nt["tema"].map(TEMAS_VOZ)
+    pct_nt["nota"] = "Nota " + pct_nt["nota"].astype(str)
+    fig = px.bar(pct_nt, x="tema", y="pct", color="nota",
+                 barmode="group",
+                 labels={"tema": "Tema", "pct": "% dos comentários "
+                         "da nota", "nota": "Avaliação"},
+                 title="Tema × nota — a mistura de temas muda com "
+                       "a gravidade da nota?")
+    st.plotly_chart(fig, use_container_width=True)
+
+    exigir(PROCESSED / "voz_tema_cluster.csv",
+           "`~/venv-nlp/bin/python src/classificar_avaliacoes.py`")
+    cl = carregar_csv(PROCESSED / "voz_tema_cluster.csv")
+    pct_cl = _pivot_pct(cl, "nome_cluster", "tema", "linha")
+    pct_cl.columns = [TEMAS_VOZ.get(c, c) for c in pct_cl.columns]
+    fig = px.imshow(pct_cl, text_auto=".0f", aspect="auto",
+                    labels={"x": "Tema", "y": "Cluster do vendedor",
+                            "color": "% no cluster"},
+                    title="Tema × cluster de vendedor (% dos "
+                          "comentários com tema de cada cluster — "
+                          "só vendedores segmentados na Fase 4)")
+    st.plotly_chart(fig, use_container_width=True)
+
+    exigir(PROCESSED / "voz_tema_categoria.csv",
+           "`~/venv-nlp/bin/python src/classificar_avaliacoes.py`")
+    ct = carregar_csv(PROCESSED / "voz_tema_categoria.csv")
+    top_cat = (ct.groupby("categoria_principal")["comentarios"]
+               .sum().nlargest(10).index)
+    pct_ct = _pivot_pct(ct[ct["categoria_principal"].isin(top_cat)],
+                        "categoria_principal", "tema", "linha") \
+        .reset_index().melt(id_vars="categoria_principal",
+                            var_name="tema", value_name="pct")
+    pct_ct["tema"] = pct_ct["tema"].map(TEMAS_VOZ)
+    fig = px.bar(pct_ct, x="pct", y="categoria_principal",
+                 color="tema", orientation="h",
+                 labels={"pct": "% dos comentários com tema da "
+                         "categoria",
+                         "categoria_principal": "Categoria",
+                         "tema": "Tema"},
+                 title="Tema × categoria (10 maiores) — cada "
+                       "categoria reclama do seu jeito")
+    st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Como o classificador foi escolhido (o duelo)")
+    linhas_duelo = []
+    for nome, d in m["duelo"].items():
+        linhas_duelo.append({
+            "Candidato": nome + (" ← vencedor"
+                                 if nome == m["vencedor"] else ""),
+            "Macro-F1 (OOF)": d["macro_f1_oof"],
+            "Macro-F1 (folds)": f"{d['macro_f1_folds_media']:.3f} "
+                                f"± {d['macro_f1_folds_dp']:.3f}",
+            "F1 ponderado (OOF)": d["weighted_f1_oof"],
+        })
+    tab_duelo = pd.DataFrame(linhas_duelo)
+    st.dataframe(tab_duelo.style.format(
+        {"Macro-F1 (OOF)": "{:.3f}", "F1 ponderado (OOF)": "{:.3f}"}),
+        use_container_width=True, hide_index=True)
+    st.markdown(
+        "Avaliação no **conjunto de ouro** (comentários rotulados "
+        "à mão pelo autor), com validação cruzada **agrupada pelo "
+        "texto normalizado**: comentários com o mesmo texto nunca "
+        "caem em folds diferentes, senão a métrica inflaria. O "
+        "vencedor foi retreinado no ouro + um suplemento de 30 "
+        "comentários usado **só no treino** (reforço da classe "
+        "rara de preço/frete) — a régua de avaliação é só o ouro.")
+    por_classe = m["duelo"][m["vencedor"]]["por_classe"]
+    tab_pc = pd.DataFrame(por_classe).T.reset_index() \
+        .rename(columns={"index": "Tema"})
+    tab_pc["Tema"] = tab_pc["Tema"].map(TEMAS_VOZ)
+    st.dataframe(
+        tab_pc.style.format({"f1": "{:.3f}", "precisao": "{:.3f}",
+                             "recall": "{:.3f}", "suporte": "{:.0f}"}),
+        use_container_width=True, hide_index=True)
+    suporte_pf = m["suporte_ouro_por_tema"]["preco_frete"]
+    if suporte_pf < 20:
+        st.warning(
+            f"**Preço/frete é a classe frágil:** só {suporte_pf} "
+            "exemplos no conjunto de ouro. O F1 dela (acima) tem "
+            "incerteza grande — leia os números dessa classe como "
+            "indicativos, não como medidos.")
+
+    exigir(PROCESSED / "voz_exemplos.json",
+           "`~/venv-nlp/bin/python src/classificar_avaliacoes.py`")
+    exemplos = carregar_json(PROCESSED / "voz_exemplos.json")
+    st.subheader("Exemplos reais por tema (PII mascarada)")
+    temas_com_exemplo = [t for t in exemplos if exemplos[t]]
+    escolha = st.selectbox(
+        "Tema", temas_com_exemplo,
+        format_func=lambda t: TEMAS_VOZ.get(t, t))
+    for ex in exemplos[escolha]:
+        st.markdown(f"> {ex['texto']}")
+        st.caption(f"Confiança do modelo: {ex['confianca']:.0%} · "
+                   f"nota do cliente: {ex['nota']}")
+
+
 SECOES = {
     "Visão geral": secao_visao_geral,
     "Modelo de atraso": secao_modelo,
     "Simulador": secao_simulador,
     "Previsão de demanda": secao_previsao,
     "Segmentação de vendedores": secao_segmentacao,
+    "Voz do cliente": secao_voz_cliente,
 }
 
 st.sidebar.title("📦 Olist — Ciência de Dados")
 st.sidebar.markdown(
     "Evolução do projeto de análise para ciência de dados: "
     "EDA (Fase 2), modelo de atraso (Fase 3), previsão e "
-    "segmentação (Fase 4) e este dashboard (Fase 5).")
+    "segmentação (Fase 4), este dashboard (Fase 5) e o radar de "
+    "insatisfação nos comentários (Fase 8).")
 escolha = st.sidebar.radio("Seção", list(SECOES))
 st.title("Olist — do dado ao modelo de atraso")
 SECOES[escolha]()

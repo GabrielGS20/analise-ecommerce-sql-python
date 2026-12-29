@@ -96,7 +96,7 @@ def grafico_pagamentos(df: pd.DataFrame) -> go.Figure:
     df = df.copy()
     df["tipo_pt"] = df["tipo"].map(nomes).fillna(df["tipo"])
     fig = px.pie(df, names="tipo_pt", values="valor_total",
-                 title="Participação por forma de pagamento (valor total)",
+                 title="Participação por forma de pagamento (valor total, pedidos entregues)",
                  color_discrete_sequence=[COR_PRINCIPAL, COR_DESTAQUE,
                                           "#4c9a7d", "#c7d2cc", "#888888"])
     return fig

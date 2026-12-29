@@ -153,13 +153,17 @@ continua gerando o mesmo dashboard, com os mesmos KPIs.
   todos os CEPs iniciados em 0.
 
 **Consultas avançadas (`sql/consultas_avancadas.sql`)**
-- **QA1** — ranking de vendedores por taxa de atraso (`RANK()`),
-  com mínimo de 50 pedidos entregues para não distorcer.
+- **QA1** — ranking de vendedores por taxa de atraso (`RANK()`
+  sobre a taxa sem arredondar), com mínimo de 50 pedidos
+  entregues para não distorcer; atraso pela régua de data
+  (Correção C4).
 - **QA2** — receita mensal com média móvel de 3 meses e variação
-  mensal (`AVG`/`LAG` com janela `OVER`).
+  mensal (`AVG`/`LAG` com janela `OVER`) sobre a série contínua:
+  mês sem entregas entra com receita 0 (CTE recursiva) e a
+  variação usa `NULLIF` contra divisão por zero (Correção C4).
 - **QA3** — prazo de entrega por estado do cliente com média,
-  p50 e p90 (percentil via `ROW_NUMBER`/`COUNT OVER`, porque o
-  SQLite não tem função de percentil pronta).
+  p50 e p90 (percentil nearest-rank via `ROW_NUMBER`/`COUNT
+  OVER`, porque o SQLite não tem função de percentil pronta).
 
 **Tabela `features_pedido` (`src/features.py`) — a peça central**
 - 1 linha por pedido **entregue** (com data de entrega real):
@@ -595,6 +599,48 @@ treino/validação/teste (C2).
   máxima menor que a média, mais vendedores que itens e
   valor ≤ 0 viram erro amigável; informar só a distância
   média ajusta a máxima automaticamente.
+
+## Correção C4 — SQL analítico na régua de data
+
+Quarta etapa do plano de correção: as consultas analíticas
+eram o último canto do projeto com a régua antiga — e tinham
+problemas próprios apontados na revisão.
+
+- **Q5 (pagamentos)** — passou a considerar só pedidos
+  entregues e a média virou `SUM(valor) / COUNT(DISTINCT
+  order_id)`, na coluna `valor_medio_por_pedido`: é o valor
+  médio daquele meio **nos pedidos em que ele foi usado** (um
+  pedido pode combinar meios, ex.: cartão + voucher). A média
+  por lançamento de antes subestimava o voucher: R$ 65,70 →
+  **R$ 93,24** (cartão: **R$ 162,86**). O valor total cai de
+  R$ 16,01M para **R$ 15,42M** — saem os pagamentos de pedidos
+  não entregues, inclusive os 3 `not_defined`.
+- **Q6 (nota × atraso)** — ganhou a deduplicação de avaliações
+  via `ROW_NUMBER`, com o mesmo desempate determinístico de
+  `db.carregar_avaliacoes_unicas`, e o filtro de estimada
+  preenchida (a régua desta consulta já era por data). São
+  **95.824 pedidos avaliados** (antes 96.353 avaliações, com
+  duplicadas contadas), nota **4,29 no prazo × 2,27 atrasado**
+  — convergindo com os agregados do app da C3.
+- **QA1** — régua de data + estimada preenchida no ranking de
+  vendedores, e a ordenação final passou a ser pelo `RANK()`
+  (taxa sem arredondar), sem as inversões que o arredondamento
+  causava. Com a régua nova, as taxas do ranking caem de 0 a
+  −5,6 p.p. por vendedor.
+- **QA2** — a série mensal virou contínua (CTE recursiva):
+  2016-11, que não teve entregas, entra com receita 0 **antes**
+  da média móvel e do `LAG` (24 meses, não 23), e a variação
+  usa `NULLIF(..., 0)`: mês anterior zerado devolve NULL em
+  vez de divisão por zero. De 2017-02 em diante, nada muda.
+- **QA3 (percentis)** — p50/p90 agora usam o método
+  nearest-rank (`MIN` da primeira linha com `rn >= p × total`);
+  o `MAX(rn <= p × total)` anterior devolvia a linha anterior
+  ao corte e subestimava o percentil (ex.: p90 de AL, 38,8 →
+  40,4 dias).
+
+O dashboard foi regenerado (`python src/analise.py`): no
+`resumo_resultados.md` só mudam Q5 e Q6 — capa, Q1–Q4 e
+Q7–Q11 intactos.
 
 ## Limitações
 

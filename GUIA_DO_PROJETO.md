@@ -52,13 +52,23 @@ pedido que chega no prazo — ou seja, logística é o maior fator de satisfaç�
 | Q2 | Ticket médio mensal | divisão de agregados (receita ÷ pedidos) |
 | Q3 | Top 10 categorias por receita | `JOIN` com produtos, `LEFT JOIN` p/ não perder itens sem categoria, `LIMIT` |
 | Q4 | Receita por estado | `JOIN` em cadeia (pedido → cliente → itens) |
-| Q5 | Formas de pagamento | agregação por tipo, `AVG` de valor e parcelas |
-| Q6 | Nota: no prazo x atrasado | `CASE WHEN` criando uma classificação, comparação de datas |
+| Q5 | Formas de pagamento (só pedidos entregues) | agregação por tipo; valor médio **por pedido** = `SUM ÷ COUNT(DISTINCT order_id)` — um pedido pode combinar meios, então não é `AVG` por lançamento (Correção C4) |
+| Q6 | Nota: no prazo x atrasado | `CASE WHEN` com a régua de data + 1 avaliação por pedido via `ROW_NUMBER` (mesma dedup de `db.carregar_avaliacoes_unicas`) |
 | Q7 | Dias médios de entrega por estado | `julianday` para subtrair datas, `HAVING` p/ filtrar grupos |
 | Q8 | Clientes recorrentes | **subconsulta** e agrupar por `customer_unique_id` (a pessoa, não o cadastro do pedido) |
 | Q9 | Top 10 vendedores | `JOIN` com vendedores, ordenação por receita |
 | Q10 | Pedidos por status | percentual com subconsulta escalar no `SELECT` |
 | Q11 | Peso do frete por categoria | `SUM(frete)/SUM(preco)` como percentual, `HAVING` p/ exigir volume mínimo (100 pedidos) e não distorcer o ranking |
+
+E as consultas avançadas (`sql/consultas_avancadas.sql`, CTEs e
+window functions) foram alinhadas na Correção C4: a QA1 usa a
+mesma régua de data da Q6 e ordena pelo `RANK()` (não pela taxa
+arredondada, que invertia posições); a QA2 roda sobre a série
+mensal **contínua** (mês sem entregas entra com receita 0 via
+CTE recursiva, e a variação usa `NULLIF` contra divisão por
+zero); a QA3 calcula p50/p90 pelo método **nearest-rank** (a
+primeira linha com `rn >= p × total`) — a versão anterior pegava
+a linha anterior ao corte e subestimava o percentil.
 
 Pergunta clássica de entrevista: **"por que `customer_unique_id` e não
 `customer_id`?"** — porque cada pedido gera um `customer_id` novo; quem

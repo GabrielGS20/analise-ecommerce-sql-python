@@ -52,30 +52,58 @@ GROUP BY c.estado
 ORDER BY receita DESC
 LIMIT 10;
 
--- Q5: Formas de pagamento - participacao, valor total e ticket medio
+-- Q5: Formas de pagamento - participacao, valor total e valor medio por pedido
+-- Apenas pedidos entregues. Um pedido pode combinar mais de um meio
+-- (ex.: cartao + voucher), entao "valor_medio_por_pedido" e o valor
+-- medio daquele meio NOS PEDIDOS EM QUE ELE FOI USADO
+-- (SUM(valor) / pedidos distintos com o meio) - nao e o ticket
+-- medio do pedido, nem a media por lancamento (AVG(valor)).
 SELECT
-    tipo,
-    COUNT(DISTINCT order_id)    AS pedidos,
-    ROUND(SUM(valor), 2)        AS valor_total,
-    ROUND(AVG(valor), 2)        AS valor_medio,
-    ROUND(AVG(parcelas), 1)     AS parcelas_medias
-FROM pagamentos
-GROUP BY tipo
+    pg.tipo,
+    COUNT(DISTINCT pg.order_id)                 AS pedidos,
+    ROUND(SUM(pg.valor), 2)                     AS valor_total,
+    ROUND(SUM(pg.valor) / COUNT(DISTINCT pg.order_id), 2)
+                                                AS valor_medio_por_pedido,
+    ROUND(AVG(pg.parcelas), 1)                  AS parcelas_medias
+FROM pagamentos pg
+JOIN pedidos p ON p.order_id = pg.order_id
+WHERE p.status = 'delivered'
+GROUP BY pg.tipo
 ORDER BY valor_total DESC;
 
 -- Q6: Nota media das avaliacoes - entrega no prazo x entrega atrasada
+-- 1 avaliacao por pedido (a mais recente): mesma regra de
+-- src/db.py::carregar_avaliacoes_unicas, aqui via ROW_NUMBER com o
+-- mesmo desempate deterministico (data_criacao, data_resposta,
+-- review_id; nulos por ultimo na ordenacao desc). Atraso pela
+-- regua de data: date(entrega) > date(estimada), com estimada
+-- preenchida - a mesma de src/features.py desde a Correcao C1.
+WITH avaliacao_unica AS (
+    SELECT
+        a.order_id,
+        a.nota,
+        ROW_NUMBER() OVER (
+            PARTITION BY a.order_id
+            ORDER BY a.data_criacao DESC NULLS LAST,
+                     a.data_resposta DESC NULLS LAST,
+                     a.review_id DESC NULLS LAST
+        ) AS rn
+    FROM avaliacoes a
+)
 SELECT
     CASE
-        WHEN date(p.data_entrega_cliente) <= date(p.data_entrega_estimada)
-            THEN 'no_prazo'
-        ELSE 'atrasado'
+        WHEN date(p.data_entrega_cliente) > date(p.data_entrega_estimada)
+            THEN 'atrasado'
+        ELSE 'no_prazo'
     END                                     AS situacao_entrega,
-    COUNT(*)                                AS avaliacoes,
-    ROUND(AVG(a.nota), 2)                   AS nota_media
-FROM avaliacoes a
-JOIN pedidos p ON p.order_id = a.order_id
-WHERE p.status = 'delivered'
+    COUNT(*)                                AS pedidos_avaliados,
+    ROUND(AVG(u.nota), 2)                   AS nota_media
+FROM avaliacao_unica u
+JOIN pedidos p ON p.order_id = u.order_id
+WHERE u.rn = 1
+  AND p.status = 'delivered'
   AND p.data_entrega_cliente IS NOT NULL
+  AND p.data_entrega_estimada IS NOT NULL
 GROUP BY situacao_entrega
 ORDER BY nota_media DESC;
 

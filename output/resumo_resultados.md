@@ -86,22 +86,21 @@
 | GO | 1957 | 282836.7 |
 | ES | 1995 | 268643.45 |
 
-## Q5 — Formas de pagamento - participacao, valor total e ticket medio
+## Q5 — Formas de pagamento - participacao, valor total e valor medio por pedido
 
-| tipo | pedidos | valor_total | valor_medio | parcelas_medias |
+| tipo | pedidos | valor_total | valor_medio_por_pedido | parcelas_medias |
 | --- | --- | --- | --- | --- |
-| credit_card | 76505 | 12542084.19 | 163.32 | 3.5 |
-| boleto | 19784 | 2869361.27 | 145.03 | 1.0 |
-| voucher | 3866 | 379436.87 | 65.7 | 1.0 |
-| debit_card | 1528 | 217989.79 | 142.57 | 1.0 |
-| not_defined | 3 | 0.0 | 0.0 | 1.0 |
+| credit_card | 74304 | 12101094.88 | 162.86 | 3.5 |
+| boleto | 19191 | 2769932.58 | 144.33 | 1.0 |
+| voucher | 3679 | 343013.19 | 93.24 | 1.0 |
+| debit_card | 1485 | 208421.12 | 140.35 | 1.0 |
 
 ## Q6 — Nota media das avaliacoes - entrega no prazo x entrega atrasada
 
-| situacao_entrega | avaliacoes | nota_media |
+| situacao_entrega | pedidos_avaliados | nota_media |
 | --- | --- | --- |
-| no_prazo | 89944 | 4.29 |
-| atrasado | 6409 | 2.27 |
+| no_prazo | 89443 | 4.29 |
+| atrasado | 6381 | 2.27 |
 
 ## Q7 — Tempo medio de entrega (dias) por estado do cliente
 

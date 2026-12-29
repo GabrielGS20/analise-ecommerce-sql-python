@@ -28,29 +28,40 @@ class TestRegraDistanciaImpossivel:
     def _df(self):
         return pd.DataFrame({
             "ano_compra": [2017, 2018, 2018],
+            "mes_compra": [5, 3, 8],
             "distancia_km_media": [5000.0, 4500.0, np.nan],
             "distancia_km_max": [6000.0, 4500.0, np.nan],
         })
 
     def test_acima_de_4500_vira_ausente(self):
-        treino, _ = preparar(self._df())
+        treino, _, _ = preparar(self._df())
         assert np.isnan(treino.loc[0, "distancia_km_media"])
         assert np.isnan(treino.loc[0, "distancia_km_max"])
         assert treino.loc[0, "distancia_ausente"] == 1
 
     def test_exatamente_4500_e_distancia_valida(self):
         # A regra é ESTRITAMENTE maior que 4.500 km.
-        _, teste = preparar(self._df())
+        _, _, teste = preparar(self._df())
         assert teste.loc[0, "distancia_km_media"] == 4500.0
         assert teste.loc[0, "distancia_ausente"] == 0
 
     def test_ausente_original_mantem_flag(self):
-        _, teste = preparar(self._df())
+        _, _, teste = preparar(self._df())
         assert teste.loc[1, "distancia_ausente"] == 1
 
     def test_divisao_temporal(self):
-        treino, teste = preparar(self._df())
-        assert len(treino) == 1 and len(teste) == 2
+        # Divisão em três conjuntos (Correção C2): treino até
+        # set/2017, validação out–dez/2017, teste 2018 — sem
+        # sobreposição e sem buraco entre os conjuntos.
+        df = pd.DataFrame({
+            "ano_compra": [2016, 2017, 2017, 2018],
+            "mes_compra": [1, 9, 10, 2],
+            "distancia_km_media": [100.0] * 4,
+            "distancia_km_max": [100.0] * 4,
+        })
+        treino, validacao, teste = preparar(df)
+        assert len(treino) == 2 and len(validacao) == 1 and len(teste) == 1
+        assert validacao.loc[0, "mes_compra"] == 10
 
 
 class TestMontarEntradaSimulador:

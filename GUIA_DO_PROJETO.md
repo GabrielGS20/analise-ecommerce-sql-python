@@ -179,23 +179,25 @@ mais chance de atrasar dos demais, combinando os sinais fracos.
 
 ## 11. Fase 3: o que você precisa saber defender
 
-> **Nota da Correção C1 (dez/2026):** a definição de `atrasado`
-> mudou. Antes a comparação entrega × estimada era por
-> timestamp, e 1.292 pedidos entregues **no dia prometido**
-> (depois do horário) contavam como atraso. A régua agora é por
-> **data**: atrasado = dia da entrega posterior ao dia estimado.
-> Com isso a `features_pedido` tem 6.535 atrasados (6,77%), e
-> não mais 7.827 (8,11%). Os números do modelo citados nesta
-> seção (taxas de treino/teste, AUC etc.) ainda são os da régua
-> antiga — serão refeitos na Correção C2, com novo split
-> temporal (treino/validação/teste). Se perguntarem, a resposta
-> é: "a definição do alvo foi corrigida na revisão do projeto;
-> o modelo está sendo retreinado sobre a régua nova". A C1
-> também moveu a imputação de `tempo_aprovacao_horas` da tabela
-> para dentro do Pipeline (ajustada só no treino) e fez o ETL
-> carregar os comentários das avaliações
+> **Nota das Correções C1+C2 (dez/2026):** a definição de
+> `atrasado` mudou na C1. Antes a comparação entrega ×
+> estimada era por timestamp, e 1.292 pedidos entregues **no
+> dia prometido** (depois do horário) contavam como atraso. A
+> régua agora é por **data**: atrasado = dia da entrega
+> posterior ao dia estimado. Com isso a `features_pedido` tem
+> 6.535 atrasados (6,77%), e não mais 7.827 (8,11%). A C1
+> também moveu a imputação de `tempo_aprovacao_horas` da
+> tabela para dentro do Pipeline (ajustada só no treino) e fez
+> o ETL carregar os comentários das avaliações
 > (`titulo_comentario`/`mensagem_comentario`) para a futura
-> análise de texto.
+> análise de texto. Na C2 o modelo foi **retreinado sobre a
+> régua nova, com split em três conjuntos** (treino até
+> set/2017, validação out–dez/2017, teste 2018 intocado até a
+> avaliação final única) — todos os números desta seção já são
+> os novos. Se perguntarem, a resposta é: "a revisão cruzada
+> do projeto corrigiu a definição do alvo e separou seleção
+> (validação) de avaliação (teste); os números caíram um
+> pouco porque pararam de ser otimistas".
 
 O modelo prevê atraso no momento da compra, treinado sobre a
 `features_pedido` (`src/treinar_modelo.py`, notebook
@@ -205,34 +207,58 @@ entrevistador técnico vai sondar:
 - **Por que divisão temporal, e não aleatória?** Porque o uso
   real é treinar no passado e prever o futuro. Embaralhar
   mistura 2018 no treino para "prever" 2017 — vazamento de
-  futuro que infla a métrica. Treino ≤ 2017 (43.698 pedidos,
-  6,60% de atraso); teste = 2018 (52.778; 9,37%). A taxa subiu
-  entre os anos: divisão aleatória esconderia essa mudança de
-  regime, a temporal expõe.
-- **Por que acurácia não serve aqui?** Com ~8% de positivos,
-  prever "nunca atrasa" acerta 90,6% no teste — e tem recall
-  zero. A baseline está na tabela justamente para expor isso.
-  Acurácia alta em base desbalanceada é armadilha, não mérito.
+  futuro que infla a métrica. A divisão é em **três**
+  conjuntos: treino até set/2017 (26.419 pedidos, 3,61% de
+  atraso); validação out–dez/2017 (17.279; 8,69%); teste =
+  2018 (52.778; 7,73%). A taxa muda muito entre os períodos:
+  divisão aleatória esconderia essa mudança de regime, a
+  temporal expõe.
+- **Por que validação separada do teste?** Porque escolher o
+  modelo (e as faixas de risco) olhando o teste contamina o
+  teste: ele vira parte do ajuste e a métrica final fica
+  otimista. No desenho original era assim; a revisão cruzada
+  apontou e a C2 corrigiu: **toda escolha acontece na
+  validação** (vencedor, faixas, importância) e o teste é
+  avaliado **uma única vez**, no fim, sem retreino. Se
+  perguntarem "por que não retreina em treino+validação pra
+  aproveitar os dados?", a resposta é: porque aí não sobra
+  nenhum conjunto intocado pra medir o resultado — o ganho de
+  dados não paga a perda da medida honesta.
+- **Por que acurácia não serve aqui?** Com poucos positivos,
+  prever "nunca atrasa" acerta 92,3% no teste — e tem recall
+  zero. A baseline está nas tabelas justamente para expor
+  isso. Acurácia alta em base desbalanceada é armadilha, não
+  mérito.
 - **O que é PR-AUC (e por que ele escolheu o modelo)?** É a
   área sob a curva precisão × recall varrendo todos os
-  limiares. A baseline dela é a prevalência (0,094 no teste):
-  qualquer modelo abaixo disso é pior que o chute. O vencedor,
-  HistGradientBoosting, fez 0,172 — quase o dobro da baseline.
-  ROC-AUC dele: 0,670 (0,5 = aleatório, 1,0 = perfeito).
+  limiares. A baseline dela é a prevalência do conjunto
+  (0,087 na validação; 0,077 no teste): qualquer modelo
+  abaixo disso é pior que o chute. Na validação, o vencedor
+  HistGradientBoosting fez 0,128 (a Logística ficou colada,
+  0,126 — margem pequena, registrada sem drama); no teste,
+  0,122, ~1,6× a baseline. ROC-AUC no teste: 0,628 (0,5 =
+  aleatório, 1,0 = perfeito). Os números são menores que os
+  do desenho original (PR-AUC 0,172) — régua nova com
+  positivos mais difíceis, treino menor e teste sem
+  participação na seleção. Número menor e honesto vale mais
+  que número maior e vazado.
 - **O que o ranking de risco significa pro negócio?** Ordenando
   o teste pela probabilidade prevista, os 10% de maior risco
-  concentram 22,7% de todos os atrasos reais (lift 2,27× sobre
-  o aleatório); os 20% concentram 36,3%. Uso prático: priorizar
-  acompanhamento/expedição desse topo — não bloquear pedido
-  individual, porque a precisão no limiar 0,5 é baixa (~0,17).
-  O modelo é uma fila de prioridade, não um oráculo.
+  concentram 18,7% de todos os atrasos reais (lift 1,87×
+  sobre o aleatório); os 20% concentram 31,8%. Uso prático:
+  priorizar acompanhamento/expedição desse topo — não bloquear
+  pedido individual, porque a precisão no limiar 0,5 é baixa
+  (~0,11). O modelo é uma fila de prioridade, não um oráculo.
+  As faixas que o simulador mostra são ancoradas na
+  **validação**: escore ≤ 0,20 → 5,1% de atraso real;
+  0,20–0,50 → 8,0%; > 0,50 → 13,9%.
 - **As variáveis que mandam — e a história delas:**
-  `prazo_prometido_dias` em 1º (é a relação inversa da Fase 2:
-  prazo curto é promessa agressiva, prazo folgado já embute a
-  dificuldade da rota), `estado_cliente` em 2º (atraso é
-  geográfico: AL 23,93% × SP 5,89%), depois `mes_compra`
-  (sazonalidade/crescimento — cite com cautela), distância
-  média e peso total.
+  `distancia_km_media` em 1º na importância por permutação
+  (medida na validação), `estado_cliente` em 2º (atraso é
+  geográfico: AL 23,93% × SP 5,89%), `prazo_prometido_dias`
+  em 3º (é a relação inversa da Fase 2: prazo curto é
+  promessa agressiva, prazo folgado já embute a dificuldade
+  da rota), depois `frete_total` e `distancia_km_max`.
 - **Tratamentos que podem ser sondados:** distância > 4.500 km
   virou ausente (coordenada errada da Fase 1; impossível no
   Brasil) em vez de apagar o pedido; distância ausente tem flag
@@ -240,11 +266,11 @@ entrevistador técnico vai sondar:
   ajustados **só no treino**, dentro do Pipeline — ajustar no
   conjunto todo seria outro vazamento, mais sutil.
 - **O detalhe do Random Forest:** recall zero no limiar 0,5
-  (as probabilidades dele nunca chegam a 0,5), mas ranking
-  razoável (18,4% no top 10%). Mostra que limiar padrão é
-  arbitrário e que probabilidade mal calibrada não invalida
-  ranking — e que você sabe a diferença.
-- **Limitações, sem medo de falar:** ROC-AUC 0,67 é modesto
+  na validação (as probabilidades dele nunca chegam a 0,5),
+  mas ranking razoável (16,2% no top 10%). Mostra que limiar
+  padrão é arbitrário e que probabilidade mal calibrada não
+  invalida ranking — e que você sabe a diferença.
+- **Limitações, sem medo de falar:** ROC-AUC 0,63 é modesto
   porque os sinais individuais são fracos (Fase 2: |correlação|
   ≤ 0,06) e o dataset não tem estoque, transportadora nem
   clima. Quem prometer 95% nesse problema vazou dado. O
@@ -369,29 +395,33 @@ análise:
   Retreinar a cada clique seria lento, não reproduzível e
   misturaria treino com inferência. O artefato carregado aqui
   reproduz exatamente as métricas da Fase 3 no teste de 2018
-  (ROC-AUC 0,670, PR-AUC 0,172) — é o mesmo modelo, não um
-  primo dele.
+  (ROC-AUC 0,628, PR-AUC 0,122, após a Correção C2) — é o
+  mesmo modelo, não um primo dele.
 - **O percentual do simulador é a probabilidade de atrasar?**
   Não — e saber dizer isso é o ponto alto da defesa. O
   HistGradientBoosting foi treinado com **pesos balanceados**
-  (a classe positiva é só ~8%), o que desloca os escores para
-  cima: o pedido típico (medianas do treino) marca 19,7%,
-  embora a taxa real de atraso seja 8,11%. O escore é um
+  (a classe positiva é minoritária), o que desloca os escores
+  para cima: o pedido típico (medianas do treino) marca ~26%,
+  embora a taxa real de atraso seja 6,77%. O escore é um
   **ranking de risco relativo**, não probabilidade calibrada.
-  A tradução honesta é a **faixa de risco**, ancorada na taxa
-  real observada no teste de 2018 para cada faixa de escore:
-  baixo (≤ 0,20) → 3,7% atrasaram de fato; moderado
-  (0,20–0,50) → 8,3%; alto (> 0,50) → 16,6%. Se um
-  entrevistador perguntar "como você calibraria?", a resposta
-  é: `CalibratedClassifierCV` (Platt/isotônica) ajustado num
+  A tradução honesta é a **faixa de risco**, ancorada numa
+  taxa real observada para cada faixa de escore: os defaults
+  atuais do app ainda são os da Fase 5 (teste de 2018: baixo
+  ≤ 0,20 → 3,7%; moderado → 8,3%; alto > 0,50 → 16,6%) e a
+  Correção C3 os regenera com as faixas da **validação**
+  calculadas na C2 (5,1% → 8,0% → 13,9%). Se um entrevistador
+  perguntar "como você calibraria?", a resposta é:
+  `CalibratedClassifierCV` (Platt/isotônica) ajustado num
   conjunto de calibração posterior ao treino — registrado
   como evolução, não fingido como feito.
 - **Como as faixas foram definidas?** Limiares redondos sobre
-  o escore (0,20 e 0,50), validados pela taxa empírica do
-  teste: cada faixa tem uma taxa real distinta e monotônica
-  (3,7% → 8,3% → 16,6%), que é o que uma faixa de risco
-  precisa entregar. Faixa sem taxa observada atrás é só
-  nome bonito.
+  o escore (0,20 e 0,50), validados pela taxa empírica de um
+  conjunto posterior ao treino: cada faixa tem uma taxa real
+  distinta e monotônica, que é o que uma faixa de risco
+  precisa entregar. Faixa sem taxa observada atrás é só nome
+  bonito. (Na C2 a âncora oficial migrou do teste para a
+  validação — usar o teste para isso era parte do problema
+  corrigido.)
 - **Por que os defaults do formulário são as medianas do
   treino?** Porque o ponto de partida honesto de um simulador
   é o pedido típico (o "caso base"), não um pedido inventado

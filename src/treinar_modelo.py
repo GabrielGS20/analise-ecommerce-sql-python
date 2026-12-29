@@ -6,10 +6,20 @@ Treina e avalia modelos de classificação sobre a tabela
 
 Decisões de desenho (documentadas também no README e no GUIA):
 
-- **Divisão temporal estrita:** treino = compras até 2017-12-31;
+- **Divisão temporal estrita em três conjuntos** (Correção C2):
+  treino = compras até 2017-09-30; validação = out–dez/2017;
   teste = compras em 2018. Nunca embaralhar: embaralhar vazaria
   informação do futuro para o treino e inflaria as métricas.
-  ``ano_compra`` é o eixo da divisão, por isso NÃO é feature.
+  ``ano_compra``/``mes_compra`` são o eixo da divisão.
+- **Seleção na validação, teste tocado uma única vez:** os
+  candidatos são treinados só no treino e comparados na
+  validação (maior PR-AUC; desempate: captura no top 20%). As
+  faixas de risco do simulador e a importância por permutação
+  também são calculadas na validação. O teste de 2018 é
+  avaliado uma única vez, no fim, só com o modelo vencedor —
+  sem retreino em treino+validação. (Antes da C2 a seleção e
+  as faixas eram feitas no próprio teste, o que o contaminava
+  como conjunto de avaliação.)
 - **Anti-vazamento:** só entram features conhecidas antes da
   entrega (a tabela da Fase 1 já foi construída assim). Um assert
   garante que nenhuma coluna proibida (datas de entrega, nota,
@@ -45,6 +55,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -142,22 +153,31 @@ def carregar_features():
 
 def preparar(df):
     """Aplica as regras determinísticas (não ajustadas) e devolve
-    (treino, teste) já divididos por tempo.
+    (treino, validacao, teste) já divididos por tempo.
 
     Regras linha a linha (não aprendem nada dos dados, por isso podem
     ser aplicadas antes da divisão): distância > 4.500 km vira
     ausente e a flag `distancia_ausente` marca toda distância que
     falta. Tudo que é *ajustado* (medianas, categorias, escala)
     acontece depois, dentro do Pipeline, só no treino.
+
+    Cortes temporais (Correção C2): treino até 2017-09-30,
+    validação em out–dez/2017, teste em 2018.
     """
     df = df.copy()
     for col in ("distancia_km_media", "distancia_km_max"):
         df.loc[df[col] > DIST_MAX_KM, col] = np.nan
     df["distancia_ausente"] = df["distancia_km_media"].isna().astype(int)
 
-    treino = df[df["ano_compra"] <= 2017].reset_index(drop=True)
-    teste = df[df["ano_compra"] == 2018].reset_index(drop=True)
-    return treino, teste
+    treino = df[
+        (df["ano_compra"] < 2017)
+        | ((df["ano_compra"] == 2017) & (df["mes_compra"] <= 9))
+    ].reset_index(drop=True)
+    validacao = df[
+        (df["ano_compra"] == 2017) & (df["mes_compra"] >= 10)
+    ].reset_index(drop=True)
+    teste = df[df["ano_compra"] >= 2018].reset_index(drop=True)
+    return treino, validacao, teste
 
 
 def montar_preprocessador(com_escala=False, denso=False):
@@ -195,9 +215,14 @@ def captura_ranking(y_verdadeiro, probabilidades, fracao):
 
 
 def avaliar(nome, y_verdadeiro, probabilidades):
-    """Calcula o pacote completo de métricas no conjunto de teste."""
+    """Calcula o pacote completo de métricas de um conjunto
+    (validação ou teste), a partir de um único vetor de
+    probabilidades já calculado — as capturas são computadas uma
+    vez e reutilizadas (inclusive no lift)."""
     y_verdadeiro = np.asarray(y_verdadeiro)
     pred = (probabilidades >= 0.5).astype(int)
+    captura10 = captura_ranking(y_verdadeiro, probabilidades, 0.10)
+    captura20 = captura_ranking(y_verdadeiro, probabilidades, 0.20)
     return {
         "modelo": nome,
         "acuracia": float(accuracy_score(y_verdadeiro, pred)),
@@ -206,9 +231,30 @@ def avaliar(nome, y_verdadeiro, probabilidades):
         "precisao_0.5": float(precision_score(y_verdadeiro, pred, zero_division=0)),
         "recall_0.5": float(recall_score(y_verdadeiro, pred, zero_division=0)),
         "f1_0.5": float(f1_score(y_verdadeiro, pred, zero_division=0)),
-        "captura_top10": captura_ranking(y_verdadeiro, probabilidades, 0.10),
-        "captura_top20": captura_ranking(y_verdadeiro, probabilidades, 0.20),
-        "lift_top10": captura_ranking(y_verdadeiro, probabilidades, 0.10) / 0.10,
+        "captura_top10": captura10,
+        "captura_top20": captura20,
+        "lift_top10": captura10 / 0.10,
+    }
+
+
+def resultado_baseline(y_verdadeiro):
+    """Baseline burra de um conjunto: prever sempre "não atrasa".
+
+    A PR-AUC dela é a prevalência do conjunto — o piso que
+    qualquer modelo precisa superar para valer alguma coisa.
+    """
+    y_verdadeiro = np.asarray(y_verdadeiro)
+    return {
+        "modelo": "baseline_sempre_no_prazo",
+        "acuracia": float(accuracy_score(y_verdadeiro, np.zeros_like(y_verdadeiro))),
+        "roc_auc": 0.5,
+        "pr_auc": float(y_verdadeiro.mean()),  # prevalência = PR-AUC de um chute
+        "precisao_0.5": 0.0,
+        "recall_0.5": 0.0,
+        "f1_0.5": 0.0,
+        "captura_top10": 0.10,
+        "captura_top20": 0.20,
+        "lift_top10": 1.0,
     }
 
 
@@ -266,45 +312,76 @@ def pesos_balanceados(y):
     return np.where(y == 1, len(y) / (2 * n_pos), len(y) / (2 * n_neg))
 
 
-def treinar_e_avaliar(treino, teste):
-    """Treina os modelos no treino e avalia todos no teste."""
+def treinar_candidatos(treino):
+    """Treina todos os candidatos SOMENTE no treino."""
     X_tr, y_tr = treino[FEATURES], treino[ALVO].to_numpy()
-    X_te, y_te = teste[FEATURES], teste[ALVO].to_numpy()
-
-    resultados = []
-
-    # Baseline burra: prever sempre "não atrasa".
-    resultados.append(
-        {
-            "modelo": "baseline_sempre_no_prazo",
-            "acuracia": float(accuracy_score(y_te, np.zeros_like(y_te))),
-            "roc_auc": 0.5,
-            "pr_auc": float(y_te.mean()),  # prevalência = PR-AUC de um chute
-            "precisao_0.5": 0.0,
-            "recall_0.5": 0.0,
-            "f1_0.5": 0.0,
-            "captura_top10": 0.10,
-            "captura_top20": 0.20,
-            "lift_top10": 1.0,
-        }
-    )
-
     pipelines = {}
     for nome, pipe in definir_modelos().items():
         if nome == "hist_gb":
             pipe.fit(X_tr, y_tr, modelo__sample_weight=pesos_balanceados(y_tr))
         else:
             pipe.fit(X_tr, y_tr)
-        prob = pipe.predict_proba(X_te)[:, 1]
-        resultados.append(avaliar(nome, y_te, prob))
         pipelines[nome] = pipe
+    return pipelines
 
-    return resultados, pipelines
+
+def probabilidades(pipelines, conjunto):
+    """Um único predict_proba por candidato no conjunto dado."""
+    X = conjunto[FEATURES]
+    return {nome: pipe.predict_proba(X)[:, 1] for nome, pipe in pipelines.items()}
 
 
-def importancia_permutacao(pipe, teste, n_amostra=5000):
-    """Permutation importance (queda de PR-AUC) numa amostra do teste."""
-    amostra = teste.sample(n=min(n_amostra, len(teste)), random_state=SEED)
+def avaliar_conjunto(probs, y_verdadeiro):
+    """Baseline + métricas de cada candidato num conjunto, a partir
+    das probabilidades já calculadas (sem recalcular nada)."""
+    resultados = [resultado_baseline(y_verdadeiro)]
+    for nome, prob in probs.items():
+        resultados.append(avaliar(nome, y_verdadeiro, prob))
+    return resultados
+
+
+# Limiares das faixas de risco sobre o escore do modelo (os mesmos
+# usados pelo simulador desde a Fase 5).
+LIMIARES_FAIXAS = [(0.20, "baixo"), (0.50, "moderado"), (float("inf"), "alto")]
+
+
+def calcular_faixas(probabilidades_vencedor, y_verdadeiro):
+    """Faixas de risco ancoradas num conjunto (a validação, na C2).
+
+    Para cada faixa de escore: quantos pedidos caíram nela e qual
+    foi a taxa REAL de atraso observada — é essa taxa que o
+    simulador mostra ao usuário, porque o escore bruto do modelo
+    não é probabilidade calibrada.
+    """
+    prob = np.asarray(probabilidades_vencedor)
+    y = np.asarray(y_verdadeiro)
+    faixas = []
+    inferior = 0.0
+    for superior, nome in LIMIARES_FAIXAS:
+        if nome == "baixo":
+            mascara = prob <= superior
+        elif nome == "alto":
+            mascara = prob > inferior
+        else:
+            mascara = (prob > inferior) & (prob <= superior)
+        parte = y[mascara]
+        faixas.append(
+            {
+                "faixa": nome,
+                "limiar_inferior": float(inferior),
+                "limiar_superior": None if superior == float("inf") else float(superior),
+                "pedidos_validacao": int(len(parte)),
+                "taxa_real_validacao": float(parte.mean()) if len(parte) else None,
+            }
+        )
+        inferior = superior
+    return faixas
+
+
+def importancia_permutacao(pipe, conjunto, n_amostra=5000):
+    """Permutation importance (queda de PR-AUC) numa amostra do
+    conjunto dado (a validação, na C2 — nunca o teste)."""
+    amostra = conjunto.sample(n=min(n_amostra, len(conjunto)), random_state=SEED)
     resultado = permutation_importance(
         pipe,
         amostra[FEATURES],
@@ -330,19 +407,8 @@ def _fmt(n):
     return f"{n:,}".replace(",", ".")
 
 
-def gerar_relatorio(resultados, melhor_nome, matriz, importancia, treino, teste):
-    """Escreve output/modelo_resultados.md com a tabela de métricas."""
+def _tabela_metricas(resultados):
     linhas = [
-        "# Fase 3 — Resultados do modelo de previsão de atraso",
-        "",
-        "Gerado por `src/treinar_modelo.py` (seed 42). Divisão temporal: "
-        f"treino ≤ 2017 ({_fmt(len(treino))} pedidos, "
-        f"{_fmt(int(treino[ALVO].sum()))} atrasos = "
-        f"{treino[ALVO].mean():.2%}); teste 2018 "
-        f"({_fmt(len(teste))} pedidos, "
-        f"{_fmt(int(teste[ALVO].sum()))} atrasos = "
-        f"{teste[ALVO].mean():.2%}).",
-        "",
         "| Modelo | Acurácia | ROC-AUC | PR-AUC | Precisão@0,5 | Recall@0,5 | F1 | Captura top 10% | Captura top 20% |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
@@ -353,19 +419,87 @@ def gerar_relatorio(resultados, melhor_nome, matriz, importancia, treino, teste)
             f"{r['recall_0.5']:.3f} | {r['f1_0.5']:.3f} | "
             f"{r['captura_top10']:.1%} | {r['captura_top20']:.1%} |"
         )
+    return linhas
+
+
+def _resumo_conjunto(nome, conjunto):
+    return (
+        f"{nome} ({_fmt(len(conjunto))} pedidos, "
+        f"{_fmt(int(conjunto[ALVO].sum()))} atrasos = "
+        f"{conjunto[ALVO].mean():.2%})"
+    )
+
+
+def gerar_relatorio(resultados_validacao, resultados_teste, melhor_nome,
+                    matriz, importancia, faixas, treino, validacao, teste):
+    """Escreve output/modelo_resultados.md: seleção na validação,
+    reporte único do teste, faixas ancoradas na validação."""
+    linhas = [
+        "# Fase 3 — Resultados do modelo de previsão de atraso",
+        "",
+        f"Gerado por `src/treinar_modelo.py` (seed 42, scikit-learn "
+        f"{sklearn.__version__}). Divisão temporal em três conjuntos: "
+        + "; ".join([
+            _resumo_conjunto("treino até set/2017", treino),
+            _resumo_conjunto("validação out–dez/2017", validacao),
+            _resumo_conjunto("teste 2018", teste),
+        ]) + ".",
+        "",
+        "## Seleção de modelo — validação (out–dez/2017)",
+        "",
+        "Candidatos treinados só no treino e comparados aqui; o "
+        "teste de 2018 não participa de nenhuma escolha.",
+        "",
+    ]
+    linhas += _tabela_metricas(resultados_validacao)
     linhas += [
         "",
-        f"**Melhor modelo (por PR-AUC + ranking): `{melhor_nome}`.** "
-        "A baseline de prever sempre 'não atrasa' tem a maior acurácia "
-        "da tabela — e é inútil: recall zero, captura de ranking igual "
-        "ao aleatório. É por isso que a escolha é por PR-AUC e captura "
-        "nos decis de risco, não por acurácia.",
+        f"**Modelo escolhido (maior PR-AUC na validação, desempate "
+        f"pela captura no top 20%): `{melhor_nome}`.** A baseline de "
+        "prever sempre 'não atrasa' tem acurácia alta nas duas "
+        "tabelas — e é inútil: recall zero, captura de ranking igual "
+        "ao aleatório. É por isso que a escolha é por PR-AUC e "
+        "captura nos decis de risco, não por acurácia.",
         "",
-        "Matriz de confusão do melhor modelo (limiar 0,5) — "
-        f"VP={matriz[1][1]}, FP={matriz[0][1]}, FN={matriz[1][0]}, "
-        f"VN={matriz[0][0]}.",
+        "## Teste 2018 — avaliação única do modelo escolhido",
         "",
-        "## Importância das variáveis (permutation, queda de PR-AUC)",
+        "O teste foi avaliado uma única vez, no fim, só com o "
+        "vencedor (sem retreino em treino+validação):",
+        "",
+    ]
+    linhas += _tabela_metricas(resultados_teste)
+    linhas += [
+        "",
+        "Matriz de confusão do modelo escolhido no teste (limiar "
+        f"0,5) — VP={matriz[1][1]}, FP={matriz[0][1]}, "
+        f"FN={matriz[1][0]}, VN={matriz[0][0]}.",
+        "",
+        "## Faixas de risco (ancoradas na validação)",
+        "",
+        "O escore do modelo não é probabilidade calibrada; cada "
+        "faixa mostra a taxa REAL de atraso observada na validação "
+        "para pedidos com aquele escore:",
+        "",
+        "| Faixa | Escore | Pedidos na validação | Taxa real de atraso |",
+        "|---|---|---|---|",
+    ]
+    for f in faixas:
+        if f["faixa"] == "baixo":
+            escore = f"≤ {f['limiar_superior']:.2f}"
+        elif f["faixa"] == "alto":
+            escore = f"> {f['limiar_inferior']:.2f}"
+        else:
+            escore = (f"{f['limiar_inferior']:.2f} – "
+                      f"{f['limiar_superior']:.2f}")
+        linhas.append(
+            f"| {f['faixa']} | {escore} | "
+            f"{_fmt(f['pedidos_validacao'])} | "
+            f"{f['taxa_real_validacao']:.1%} |"
+        )
+    linhas += [
+        "",
+        "## Importância das variáveis (permutation na validação, "
+        "queda de PR-AUC)",
         "",
     ]
     for item in importancia[:10]:
@@ -380,64 +514,128 @@ def gerar_relatorio(resultados, melhor_nome, matriz, importancia, treino, teste)
 def main():
     checar_antivazamento()
     df = carregar_features()
-    treino, teste = preparar(df)
+    treino, validacao, teste = preparar(df)
 
-    assert len(treino) + len(teste) == len(df) == 96476, (
-        f"totais não batem: {len(treino)} + {len(teste)} != {len(df)}"
+    assert len(treino) + len(validacao) + len(teste) == len(df) == 96476, (
+        f"totais não batem: {len(treino)} + {len(validacao)} + "
+        f"{len(teste)} != {len(df)}"
     )
-    assert int(treino[ALVO].sum() + teste[ALVO].sum()) == 7827
+    assert int(
+        treino[ALVO].sum() + validacao[ALVO].sum() + teste[ALVO].sum()
+    ) == 6535, "total de atrasos (régua por data, Correção C1) não bate"
 
-    resultados, pipelines = treinar_e_avaliar(treino, teste)
+    for nome, conjunto in (("treino", treino), ("validação", validacao),
+                           ("teste", teste)):
+        logger.info(
+            f"{nome}: {len(conjunto):,} pedidos, "
+            f"{int(conjunto[ALVO].sum()):,} positivos "
+            f"({conjunto[ALVO].mean():.2%}); tempo_aprovacao_horas "
+            f"nulos: {int(conjunto['tempo_aprovacao_horas'].isna().sum())} "
+            "(imputados pela mediana dentro do Pipeline)"
+        )
 
-    candidatos = [r for r in resultados if not r["modelo"].startswith("baseline")]
+    # 1) Candidatos treinados SÓ no treino; seleção na VALIDAÇÃO.
+    pipelines = treinar_candidatos(treino)
+    y_val = validacao[ALVO].to_numpy()
+    probs_val = probabilidades(pipelines, validacao)
+    resultados_validacao = avaliar_conjunto(probs_val, y_val)
+
+    candidatos = [
+        r for r in resultados_validacao if not r["modelo"].startswith("baseline")
+    ]
     melhor = max(candidatos, key=lambda r: (r["pr_auc"], r["captura_top20"]))
     melhor_nome = melhor["modelo"]
     melhor_pipe = pipelines[melhor_nome]
+    prob_val_vencedor = probs_val[melhor_nome]
 
+    # 2) Faixas de risco e importância: também na VALIDAÇÃO.
+    faixas = calcular_faixas(prob_val_vencedor, y_val)
+    taxas = [f["taxa_real_validacao"] for f in faixas]
+    assert all(t is not None for t in taxas), "faixa de risco vazia na validação"
+    assert taxas[0] < taxas[1] < taxas[2], (
+        f"faixas fora de ordem na validação: {taxas}"
+    )
+    for f in faixas:
+        assert f["pedidos_validacao"] >= 0.05 * len(validacao), (
+            f"faixa {f['faixa']} com menos de 5% da validação"
+        )
+    importancia = importancia_permutacao(melhor_pipe, validacao)
+
+    # 3) TESTE 2018: uma única avaliação, só do vencedor, sem retreino.
     y_te = teste[ALVO].to_numpy()
-    pred = (melhor_pipe.predict_proba(teste[FEATURES])[:, 1] >= 0.5).astype(int)
-    matriz = confusion_matrix(y_te, pred).tolist()
-    importancia = importancia_permutacao(melhor_pipe, teste)
+    prob_te = melhor_pipe.predict_proba(teste[FEATURES])[:, 1]
+    resultados_teste = [
+        resultado_baseline(y_te),
+        avaliar(melhor_nome, y_te, prob_te),
+    ]
+    matriz = confusion_matrix(y_te, (prob_te >= 0.5).astype(int)).tolist()
 
     DIR_MODELOS.mkdir(exist_ok=True)
     joblib.dump(melhor_pipe, ARQ_JOBLIB)
 
     metricas = {
         "modelo_escolhido": melhor_nome,
-        "criterio_escolha": "maior PR-AUC no teste (desempate: captura top 20%)",
+        "criterio_escolha": (
+            "maior PR-AUC na validação out–dez/2017 "
+            "(desempate: captura top 20%)"
+        ),
         "seed": SEED,
+        "sklearn_version": sklearn.__version__,
         "divisao": {
-            "treino_ate": "2017-12-31",
+            "treino_periodo": "2016-01 a 2017-09",
             "treino_linhas": int(len(treino)),
             "treino_positivos": int(treino[ALVO].sum()),
+            "treino_aprovacao_nulos": int(
+                treino["tempo_aprovacao_horas"].isna().sum()),
+            "validacao_periodo": "2017-10 a 2017-12",
+            "validacao_linhas": int(len(validacao)),
+            "validacao_positivos": int(validacao[ALVO].sum()),
+            "validacao_aprovacao_nulos": int(
+                validacao["tempo_aprovacao_horas"].isna().sum()),
             "teste_ano": 2018,
             "teste_linhas": int(len(teste)),
             "teste_positivos": int(teste[ALVO].sum()),
+            "teste_aprovacao_nulos": int(
+                teste["tempo_aprovacao_horas"].isna().sum()),
         },
         "features_numericas": FEATURES_NUMERICAS,
         "features_categoricas": FEATURES_CATEGORICAS,
-        "resultados": resultados,
+        "resultados_validacao": resultados_validacao,
+        "resultados_teste": resultados_teste,
+        # Alias temporário (até a Correção C3): o app da Fase 5 lê
+        # "resultados" esperando baseline + modelo escolhido.
+        "resultados": resultados_teste,
         "matriz_confusao_melhor": {
             "vn": matriz[0][0],
             "fp": matriz[0][1],
             "fn": matriz[1][0],
             "vp": matriz[1][1],
         },
+        "faixas_risco": faixas,
+        "faixas_risco_origem": "validacao",
         "importancia_permutacao": importancia,
+        "importancia_permutacao_origem": "validacao",
     }
     ARQ_METRICAS.write_text(
         json.dumps(metricas, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    gerar_relatorio(resultados, melhor_nome, matriz, importancia, treino, teste)
+    gerar_relatorio(resultados_validacao, resultados_teste, melhor_nome,
+                    matriz, importancia, faixas, treino, validacao, teste)
 
-    logger.info(f"Treino: {len(treino):,} ({int(treino[ALVO].sum()):,} "
-                f"positivos) | Teste: {len(teste):,} "
-                f"({int(teste[ALVO].sum()):,} positivos)")
-    for r in resultados:
-        logger.info(f"{r['modelo']:>28}: ROC-AUC={r['roc_auc']:.3f} "
+    for r in resultados_validacao:
+        logger.info(f"[validação] {r['modelo']:>28}: ROC-AUC={r['roc_auc']:.3f} "
                     f"PR-AUC={r['pr_auc']:.3f} recall={r['recall_0.5']:.3f} "
                     f"top10={r['captura_top10']:.1%} "
                     f"top20={r['captura_top20']:.1%}")
+    for r in resultados_teste:
+        logger.info(f"[teste]     {r['modelo']:>28}: ROC-AUC={r['roc_auc']:.3f} "
+                    f"PR-AUC={r['pr_auc']:.3f} recall={r['recall_0.5']:.3f} "
+                    f"top10={r['captura_top10']:.1%} "
+                    f"top20={r['captura_top20']:.1%}")
+    for f in faixas:
+        logger.info(f"[faixa] {f['faixa']:>9}: "
+                    f"{f['pedidos_validacao']:,} pedidos na validação, "
+                    f"taxa real {f['taxa_real_validacao']:.2%}")
     logger.info(f"Melhor modelo: {melhor_nome} -> {ARQ_JOBLIB}")
 
 

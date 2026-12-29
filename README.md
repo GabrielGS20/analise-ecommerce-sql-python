@@ -229,38 +229,66 @@ atraso **no momento da compra**, em `src/treinar_modelo.py`
 `notebooks/02_modelo_atraso.ipynb`. Relatório completo:
 `output/modelo_resultados.md`.
 
-- **Divisão temporal estrita:** treino ≤ 2017 (43.698 pedidos,
-  2.882 atrasos = 6,60%); teste = 2018 (52.778 pedidos, 4.945
-  atrasos = 9,37%). Sem embaralhar — e tudo que é ajustado
+- **Divisão temporal estrita em três conjuntos** (Correção
+  C2): treino até set/2017 (26.419 pedidos, 954 atrasos =
+  3,61%); **validação** out–dez/2017 (17.279 pedidos, 1.502
+  atrasos = 8,69%); **teste** 2018 (52.778 pedidos, 4.079
+  atrasos = 7,73%). Sem embaralhar — e tudo que é ajustado
   (imputação, one-hot, escala) é ajustado só no treino, dentro
   de `Pipeline` do sklearn.
+- **Seleção na validação, teste tocado uma única vez:** os
+  candidatos são treinados só no treino e comparados na
+  validação; o teste de 2018 é avaliado uma única vez, no fim,
+  só com o vencedor (sem retreino em treino+validação). As
+  faixas de risco e a importância por permutação também são
+  calculadas na validação. (No desenho original, a seleção e
+  as faixas eram feitas no próprio teste — a revisão cruzada
+  de código apontou a contaminação, e a C2 corrigiu.)
 - **Tratamentos:** distância > 4.500 km (erro de coordenada da
   Fase 1) vira ausente; distância ausente ganha flag própria e
-  imputação pela mediana do treino.
-- **Modelos comparados:** baseline "sempre no prazo", Regressão
-  Logística, Random Forest e HistGradientBoosting.
+  imputação pela mediana do treino. `tempo_aprovacao_horas`
+  chega com nulos da tabela (Correção C1) e é imputado dentro
+  do Pipeline.
+- **Modelos comparados na validação:** baseline "sempre no
+  prazo", Regressão Logística, Random Forest e
+  HistGradientBoosting.
 
-| Modelo | Acurácia | ROC-AUC | PR-AUC | Recall@0,5 | Captura top 10% | Captura top 20% |
+| Modelo (validação) | Acurácia | ROC-AUC | PR-AUC | Recall@0,5 | Captura top 10% | Captura top 20% |
 |---|---|---|---|---|---|---|
-| baseline (sempre no prazo) | 0,906 | 0,500 | 0,094 | 0,000 | 10,0% | 20,0% |
-| Regressão Logística | 0,761 | 0,637 | 0,144 | 0,364 | 17,7% | 34,6% |
-| Random Forest | 0,906 | 0,632 | 0,142 | 0,000 | 18,4% | 33,5% |
-| **HistGradientBoosting** | 0,754 | **0,670** | **0,172** | **0,404** | **22,7%** | **36,3%** |
+| baseline (sempre no prazo) | 0,913 | 0,500 | 0,087 | 0,000 | 10,0% | 20,0% |
+| Regressão Logística | 0,810 | 0,618 | 0,126 | 0,246 | 17,4% | 32,7% |
+| Random Forest | 0,913 | 0,579 | 0,115 | 0,000 | 16,2% | 28,4% |
+| **HistGradientBoosting** | 0,778 | 0,616 | **0,128** | 0,298 | **17,6%** | 31,4% |
 
-**Leitura honesta:** a baseline inútil tem a maior acurácia da
-tabela (0,906, com recall zero) — com 8% de positivos, acurácia
-não mede nada aqui. O modelo escolhido (HistGradientBoosting,
-por PR-AUC + ranking) tem desempenho **modesto como oráculo**
-individual, mas funciona como **ranking de risco**: os 10% de
-pedidos de maior risco previsto concentram 22,7% dos atrasos
-reais (lift de 2,27× sobre o aleatório) — é assim que ele seria
-usado: priorizar acompanhamento dos pedidos do topo, não
-bloquear compras. As variáveis que mais importam
-(permutation importance): `prazo_prometido_dias`,
-`estado_cliente`, `mes_compra`, `distancia_km_media` e
-`peso_total_g`. O artefato final é o Pipeline completo em
+| Modelo (teste 2018, avaliação única) | Acurácia | ROC-AUC | PR-AUC | Recall@0,5 | Captura top 10% | Captura top 20% |
+|---|---|---|---|---|---|---|
+| baseline (sempre no prazo) | 0,923 | 0,500 | 0,077 | 0,000 | 10,0% | 20,0% |
+| **HistGradientBoosting** | 0,635 | **0,628** | **0,122** | 0,523 | **18,7%** | **31,8%** |
+
+**Leitura honesta:** a baseline inútil tem a maior acurácia das
+tabelas (0,913/0,923, com recall zero) — com poucos positivos,
+acurácia não mede nada aqui. O vencedor (HistGradientBoosting,
+por PR-AUC na validação — a Logística ficou logo atrás, 0,126)
+tem desempenho **modesto como oráculo** individual, mas
+funciona como **ranking de risco**: no teste, os 10% de
+pedidos de maior risco previsto concentram 18,7% dos atrasos
+reais (lift de 1,87× sobre o aleatório) — é assim que ele
+seria usado: priorizar acompanhamento dos pedidos do topo,
+não bloquear compras. Os números são menores que os do
+desenho original (PR-AUC 0,172 no teste) por três motivos
+somados: a régua de atraso corrigida (C1) tem menos positivos
+e mais difíceis, o treino encolheu (26,4 mil × 43,7 mil
+pedidos) e o teste deixou de participar da seleção. As
+variáveis que mais importam (permutation importance na
+validação): `distancia_km_media`, `estado_cliente`,
+`prazo_prometido_dias`, `frete_total` e `distancia_km_max`.
+As **faixas de risco** do simulador são ancoradas na
+validação: escore ≤ 0,20 (baixo) → 5,1% de atraso real;
+0,20–0,50 (moderado) → 8,0%; > 0,50 (alto) → 13,9%. O
+artefato final é o Pipeline completo em
 `models/modelo_atraso.joblib` (é ele que o dashboard da
-Fase 5 vai carregar).
+Fase 5 vai carregar), com a versão do sklearn registrada em
+`models/metricas_modelo.json`.
 
 ## Fase 4 — Previsão de demanda e segmentação de vendedores
 
@@ -344,10 +372,12 @@ As cinco seções, cada uma lendo o arquivo-fonte da sua fase
   gerados por `src/gerar_agregados_app.py` em
   `data/processed/` — o app não carrega o banco de ~114 MB.
 - **Modelo de atraso** — métricas lidas de
-  `models/metricas_modelo.json`: ROC-AUC 0,670, PR-AUC 0,172
-  (baseline 0,094), captura de 22,7% dos atrasos no top 10% de
+  `models/metricas_modelo.json`: ROC-AUC 0,628, PR-AUC 0,122
+  (baseline 0,077), captura de 18,7% dos atrasos no top 10% de
   risco, e a leitura honesta (fila de prioridade, não oráculo;
-  a baseline "nunca atrasa" tem a maior acurácia e recall zero).
+  a baseline "nunca atrasa" tem a maior acurácia e recall
+  zero). Valores do modelo retreinado na Correção C2 (teste
+  2018, avaliação única).
 - **Simulador** — o artefato `models/modelo_atraso.joblib` é
   carregado **sem retreinar** e responde a um pedido hipotético
   montado no formulário (schema exato de
@@ -359,11 +389,14 @@ As cinco seções, cada uma lendo o arquivo-fonte da sua fase
   relativo, não probabilidade calibrada** — a tradução é a
   faixa de risco, ancorada na taxa real de atraso do teste de
   2018 em cada faixa de escore: **baixo (≤ 0,20) → 3,7%;
-  moderado (0,20–0,50) → 8,3%; alto (> 0,50) → 16,6%**.
-  Cenários de sanidade: o pedido típico marca 19,7% (baixo);
-  um cenário fácil (SP, mesmo estado, prazo de 30 dias,
-  100 km) marca 18,0%; um difícil (AL, interestadual, prazo de
-  7 dias, 2.500 km) marca **79,6%** (alto).
+  moderado (0,20–0,50) → 8,3%; alto (> 0,50) → 16,6%**
+  (defaults gerados na Fase 5; a Correção C3 os regenera com
+  as faixas ancoradas na validação da C2). Cenários de
+  sanidade com o modelo retreinado na C2: o pedido típico
+  marca ~26%; um cenário fácil (SP, mesmo estado, prazo de
+  30 dias, 100 km) marca ~29%; um difícil (AL, interestadual,
+  prazo de 7 dias, 2.500 km) marca **~84%** (alto) — a escala
+  de escores subiu com o retreino, sem mudar a ordenação.
 - **Previsão de demanda** — série semanal + previsão de 8
   semanas e a tabela do backtest da Fase 4, com a ressalva do
   colapso do registro em ago/2018.
@@ -379,8 +412,9 @@ modelo**. Sem o pin que entrou no `requirements.txt`
 (`scikit-learn==1.5.2`), quem instala o projeto hoje recebe
 um sklearn incompatível com o artefato — modelo salvo sem a
 versão que o gerou registrada não é artefato, é armadilha.
-Validação desta fase: carga do artefato reproduzindo as
-métricas do teste de 2018 (ROC-AUC 0,670 / PR-AUC 0,172),
+Validação desta fase (com o artefato então vigente): carga
+do artefato reproduzindo as métricas do teste de 2018
+(ROC-AUC 0,670 / PR-AUC 0,172),
 `streamlit.testing.v1.AppTest` rodando as 5 seções e o
 submit do simulador sem exceções, e subida real do servidor
 (`streamlit run` headless, health check OK).
@@ -418,8 +452,9 @@ próprios testes. São 34 testes:
   mantido (Correção C1) e a distância calculada.
 - **Regras do modelo** — distância > 4.500 km vira ausente e
   ativa a flag `distancia_ausente`; exatamente 4.500 km é
-  distância válida (a regra é estrita); a divisão temporal
-  treino ≤ 2017 / teste 2018 se mantém.
+  distância válida (a regra é estrita); a divisão temporal em
+  três conjuntos (treino até set/2017, validação out–dez/2017,
+  teste 2018 — Correção C2) é conferida com dados sintéticos.
 - **Artefato do modelo** — o `modelo_atraso.joblib` é carregado
   e exercitado pela mesma função que o simulador usa: os
   escores ficam em (0, 1) e a ordenação é a que a EDA mostrou
@@ -477,9 +512,38 @@ date(estimada)`, com estimada obrigatoriamente preenchida):
   cobertura: ~11,6 mil títulos e ~41,0 mil mensagens preenchidos
   em 99.224 avaliações.
 
-Os números do modelo (Fase 3) ainda são os da régua antiga e
-serão refeitos na **Correção C2** (novo split temporal e
-retreino); os agregados do app, na C3.
+Os números do modelo (Fase 3) ainda eram os da régua antiga
+nesta etapa — foram refeitos na **Correção C2** (novo split
+temporal e retreino); os agregados do app, na C3.
+
+## Correção C2 — split treino/validação/teste e modelo retreinado
+
+Segunda etapa do plano de correção. O desenho original da
+Fase 3 dividia em treino ≤ 2017 e teste 2018 — e usava o
+próprio teste para escolher o modelo vencedor e ancorar as
+faixas de risco do simulador: o conjunto de avaliação estava
+contaminado pelas decisões que ele deveria julgar. A C2
+separou os papéis:
+
+- **Treino** até set/2017 (26.419 pedidos); **validação**
+  out–dez/2017 (17.279) decide tudo que é escolha: vencedor
+  por PR-AUC (HistGradientBoosting, 0,128 — Logística logo
+  atrás, com 0,126), faixas de risco e importância por
+  permutação; **teste** 2018 (52.778) é avaliado **uma única
+  vez**, no fim, só com o vencedor e sem retreino:
+  ROC-AUC 0,628, PR-AUC 0,122 (baseline 0,077).
+- As faixas de risco passam a ser ancoradas na **validação**:
+  baixo (≤ 0,20) → 5,1% de atraso real; moderado → 8,0%;
+  alto (> 0,50) → 13,9%.
+- `models/metricas_modelo.json` ganhou contrato novo
+  (resultados por conjunto, origem das faixas/importância e
+  `sklearn_version`); a chave antiga `resultados` segue como
+  alias do teste até a C3 atualizar o app.
+- Efeito colateral registrado: o retreino deslocou a escala
+  dos escores para cima (o cenário fácil do simulador, que
+  marcava ~0,18, passou a ~0,29) — o escore nunca foi
+  probabilidade calibrada, e os defaults/faixas exibidos pelo
+  app são regenerados na C3.
 
 ## Limitações
 
@@ -492,18 +556,19 @@ ele não é:
   semanas). Conclusões e o modelo valem para esse recorte; nada
   aqui é uma afirmação sobre o e-commerce brasileiro de hoje.
 - **O modelo é um ranking de risco, não um oráculo.** ROC-AUC
-  de 0,670 e PR-AUC de 0,172 (baseline 0,094): útil para
-  priorizar os pedidos com mais chance de atrasar (o top 10%
-  de risco concentra 22,7% dos atrasos reais), insuficiente
-  para cravar o destino de um pedido individual. Nenhuma
-  variável isolada explica o atraso — é o que os dados mostram.
+  de 0,628 e PR-AUC de 0,122 no teste de 2018 (baseline
+  0,077): útil para priorizar os pedidos com mais chance de
+  atrasar (o top 10% de risco concentra 18,7% dos atrasos
+  reais), insuficiente para cravar o destino de um pedido
+  individual. Nenhuma variável isolada explica o atraso — é o
+  que os dados mostram.
 - **O escore do modelo não é probabilidade calibrada.** O
   treino usou pesos balanceados, o que desloca os escores para
-  cima (o pedido típico marca 19,7%, contra uma taxa real de
-  8,11%). O app traduz o escore em faixas ancoradas na taxa
-  real observada em 2018; calibrar de verdade (ex.:
-  `CalibratedClassifierCV`) é evolução registrada, não algo
-  fingido como feito.
+  cima (o pedido típico marca ~26% no simulador, contra uma
+  taxa real de 6,77%). O app traduz o escore em faixas
+  ancoradas na taxa real observada na validação (out–dez/2017);
+  calibrar de verdade (ex.: `CalibratedClassifierCV`) é
+  evolução registrada, não algo fingido como feito.
 - **O artefato depende de versão.** O modelo salvo só abre com
   o scikit-learn 1.5.2 (pin no `requirements.txt`); quem
   retreinar com outra versão precisa atualizar o pin junto.

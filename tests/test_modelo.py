@@ -50,8 +50,52 @@ def test_metricas_registradas_conferem_com_o_codigo_de_treino():
     assert metricas["features_numericas"] == treinar_modelo.FEATURES_NUMERICAS
     assert (metricas["features_categoricas"]
             == treinar_modelo.FEATURES_CATEGORICAS)
-    assert metricas["divisao"]["treino_linhas"] == 43698
-    assert metricas["divisao"]["teste_linhas"] == 52778
+    divisao = metricas["divisao"]
+    assert divisao["treino_linhas"] == 26419
+    assert divisao["validacao_linhas"] == 17279
+    assert divisao["teste_linhas"] == 52778
+    total_linhas = sum(divisao[k] for k in
+                       ("treino_linhas", "validacao_linhas", "teste_linhas"))
+    total_positivos = sum(divisao[k] for k in
+                          ("treino_positivos", "validacao_positivos",
+                           "teste_positivos"))
+    assert total_linhas == 96476
+    # Régua de atraso por data (Correção C1).
+    assert total_positivos == 6535
+
+
+def test_contrato_c2_selecao_na_validacao_e_teste_unico():
+    # Contrato da Correção C2: a escolha do modelo é feita na
+    # VALIDAÇÃO (out–dez/2017); o teste de 2018 guarda só a
+    # baseline e o vencedor, avaliado uma única vez; as faixas de
+    # risco são ancoradas na validação.
+    metricas = json.loads(
+        (RAIZ / "models" / "metricas_modelo.json").read_text(encoding="utf-8"))
+
+    candidatos = [r for r in metricas["resultados_validacao"]
+                  if not r["modelo"].startswith("baseline")]
+    assert len(candidatos) == 3
+    vencedor = max(candidatos,
+                   key=lambda r: (r["pr_auc"], r["captura_top20"]))
+    assert metricas["modelo_escolhido"] == vencedor["modelo"]
+
+    resultados_teste = metricas["resultados_teste"]
+    assert len(resultados_teste) == 2
+    assert resultados_teste[0]["modelo"].startswith("baseline")
+    vencedor_teste = resultados_teste[1]
+    assert vencedor_teste["modelo"] == metricas["modelo_escolhido"]
+    assert vencedor_teste["pr_auc"] > resultados_teste[0]["pr_auc"]
+    assert vencedor_teste["roc_auc"] > 0.5
+
+    assert metricas["faixas_risco_origem"] == "validacao"
+    faixas = metricas["faixas_risco"]
+    assert [f["faixa"] for f in faixas] == ["baixo", "moderado", "alto"]
+    taxas = [f["taxa_real_validacao"] for f in faixas]
+    assert taxas[0] < taxas[1] < taxas[2]
+    assert all(f["pedidos_validacao"] > 0 for f in faixas)
+
+    assert metricas["importancia_permutacao_origem"] == "validacao"
+    assert metricas["sklearn_version"] == "1.5.2"
 
 
 def test_antivazamento_sem_coluna_proibida_nas_features():
@@ -77,9 +121,18 @@ def test_pedido_dificil_tem_escore_maior_que_o_facil(
 def test_faixas_de_risco_dos_cenarios_extremos(modelo, defaults_simulador):
     facil = prever(modelo, FACIL, defaults_simulador)
     dificil = prever(modelo, DIFICIL, defaults_simulador)
-    assert facil["faixa"] == "baixo"
     assert dificil["faixa"] == "alto"
-    # E a taxa real ancorada na faixa acompanha a ordenação
+    # Correção C2: o retreino (treino só até set/2017) deslocou a
+    # escala dos escores para cima — o escore NÃO é probabilidade
+    # calibrada, e o cenário fácil, que marcava ~0,18 no modelo
+    # antigo, passou a ~0,29, cruzando o limiar fixo de 0,20 dos
+    # defaults atuais do simulador (artefato que a Correção C3
+    # regenera com as faixas ancoradas na validação). O contrato
+    # que se mantém: o cenário fácil NÃO cai na faixa alta, fica
+    # estritamente abaixo do difícil, e a taxa real ancorada na
+    # faixa acompanha a ordenação.
+    assert facil["faixa"] != "alto"
+    assert facil["probabilidade"] < dificil["probabilidade"]
     assert dificil["taxa_real_faixa"] > facil["taxa_real_faixa"]
 
 

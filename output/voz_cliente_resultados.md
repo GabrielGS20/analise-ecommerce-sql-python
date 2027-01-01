@@ -69,5 +69,5 @@ Com abstenção, o desempenho por classe se lê em três números: quanto da cla
 
 - **Viés de seleção:** só entra comentário de quem ESCREVEU texto (a cobertura acima) e deu nota <= 3. Quem avalia sem comentar pode reclamar de outras coisas.
 - **Duas classes são sinais direcionais, não medidas firmes:** preco_frete tem só 5 exemplos no conjunto de ouro (F1 OOF 0.400) e atendimento_vendedor tem F1 OOF 0.250 com suporte de 16 (fronteira difusa, baixo volume). Os cruzamentos dessas duas classes são sinais DIRECIONAIS — indicativos, não medidos com precisão. O suplemento só-de-treino elevou o treino final de preco_frete, mas a régua de avaliação continua fina nas duas classes.
-- **Consistência do rotulador (Kappa):** a re-rotulagem cega de 30 comentários está prevista para 2–3 dias após a rotulagem original; até lá, a concordância intra-rotulador ainda não foi medida.
+- **Consistência do rotulador (Kappa):** re-rotulagem cega de 30 comentários feita em 01/jan/2027, 3 dias após a rotulagem original: concordância de 83,3% (25/30) e Kappa de Cohen de 0,769 (concordância substancial, Landis & Koch). Discordâncias nas fronteiras entrega × produto errado (2), outros × defeito (2) e atendimento (1).
 - Os temas são do MODELO vencedor aplicado ao universo; nos cruzamentos entram só os comentários com tema (incertos fora).

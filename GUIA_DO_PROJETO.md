@@ -652,9 +652,11 @@ toda sobre MÉTODO, não sobre o algoritmo.
   tem F1 0,40 medido sobre suporte de 5 — indicativo, não
   medido com precisão (cobertura de 40,0% e precisão
   seletiva de 0,333 no limiar); (3) a consistência do
-  rotulador (Kappa da re-rotulagem cega de 30 comentários)
-  está prevista para 2–3 dias após a rotulagem e ainda não
-  foi medida. As duas primeiras classes são tratadas no app
+  rotulador foi medida na re-rotulagem cega de 30 comentários
+  (01/jan/2027, 3 dias depois): Kappa de Cohen de 0,769,
+  concordância substancial (83,3% de acordo) — o número que
+  fecha a qualidade do conjunto de ouro. As duas primeiras
+  classes são tratadas no app
   e no relatório como SINAIS DIRECIONAIS. Saber listar as
   fraquezas com número é o que separa projeto sério de
   vitrine.

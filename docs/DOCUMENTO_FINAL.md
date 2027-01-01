@@ -721,8 +721,9 @@ Registro consolidado (o mesmo da seção "Limitações" do README):
   das seis classes são fracas e tratadas como sinais direcionais:
   `atendimento_vendedor` (F1 0,250; precisão seletiva de 0,500 no limiar
   adotado) e `preco_frete` (F1 medido sobre apenas 5 exemplos do conjunto de
-  ouro). E a consistência do rotulador (Kappa da re-rotulagem cega) ainda
-  não foi medida — pendência registrada na seção 8.
+  ouro). A consistência do rotulador foi medida na re-rotulagem cega
+  (01/jan/2027): Kappa de Cohen de 0,769, concordância substancial
+  (seção 10.5).
 - **Previsão de demanda é demonstração de método.** Backtest de origem única
   (uma foto, não um filme), série curta (85 semanas) sem sazonalidade anual
   estimável, e o período "previsto" é justamente onde o registro real definha
@@ -808,10 +809,11 @@ Registradas ao longo das fases — nenhuma fingida como feita:
 - **Migração do banco para PostgreSQL** mantendo as mesmas consultas, com a
   troca localizada em `src/db.py` — e automação/agendamento da atualização
   dos artefatos.
-- **Consistência do rotulador da Fase 8:** re-rotulagem cega de 30
-  comentários do conjunto de ouro, 2–3 dias após a rotulagem original, para
-  medir o Kappa de Cohen intra-rotulador — a última medida de qualidade que
-  falta ao Radar de Insatisfação.
+- **Consistência do rotulador da Fase 8 (medida em 01/jan/2027):**
+  re-rotulagem cega de 30 comentários do conjunto de ouro, 3 dias após a
+  rotulagem original — concordância de 83,3% (25/30) e Kappa de Cohen de
+  0,769 (substancial). Era a última medida de qualidade que faltava ao
+  Radar de Insatisfação.
 
 ---
 
@@ -1050,8 +1052,14 @@ comentários com tema.
 Além das registradas na seção 6: o conjunto de ouro tem 320 exemplos — pouco
 para 6 classes, e é por isso que as métricas são reportadas com suporte por
 classe e as classes raras viram "sinais direcionais"; a consistência do
-rotulador (Kappa da re-rotulagem cega de 30 comentários) está prevista para
-2–3 dias após a rotulagem e entra como atualização desta seção; e o modelo
+rotulador foi medida na re-rotulagem cega de 30 comentários, feita em
+01/jan/2027 (3 dias após a rotulagem original): concordância de 83,3%
+(25/30) e Kappa de Cohen de 0,769 — concordância substancial na escala
+de Landis & Koch (0,61–0,80). As 5 discordâncias se concentraram nas
+fronteiras entrega_atraso × produto_errado_ou_faltando (2 casos) e
+outros_sem_causa × defeito_qualidade (2), com 1 caso de
+atendimento_vendedor reclassificado como produto errado — as mesmas
+fronteiras difusas já visíveis nas métricas seletivas por classe; e o modelo
 escolhido é deliberadamente simples (TF-IDF + regressão logística) — com um
 ouro maior, o duelo contra embeddings mereceria ser refeito.
 

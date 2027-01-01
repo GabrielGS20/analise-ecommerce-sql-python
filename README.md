@@ -782,10 +782,12 @@ python -m venv ~/venv-nlp
 ~/venv-nlp/bin/python src/classificar_avaliacoes.py
 ```
 
-Pendência registrada: a **re-rotulagem cega de 30
-comentários** (consistência intra-rotulador, Kappa de Cohen)
-está prevista para 2–3 dias após a rotulagem original e entra
-como atualização desta seção quando for feita. Detalhes em
+**Consistência do rotulador medida:** a re-rotulagem cega de 30
+comentários, feita em 01/jan/2027 (3 dias após a rotulagem
+original), rendeu concordância de 83,3% (25/30) e **Kappa de
+Cohen de 0,769** (concordância substancial). As 5 discordâncias
+ficaram nas fronteiras esperadas: entrega × produto errado (2)
+e outros × defeito (2), mais 1 de atendimento. Detalhes em
 `output/voz_cliente_resultados.md`.
 
 ## Correção C5 — documento final e remoção do alias
